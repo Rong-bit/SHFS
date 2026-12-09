@@ -1,4 +1,5 @@
 import {
+  EPIDEMIC_SYMPTOMS,
   EpidemicReport,
   EpidemicState,
   EpidemicStudent,
@@ -49,10 +50,15 @@ export function buildEpidemicCsvRow(
   const soughtCare = report.soughtCare === '是';
   const family = report.familySymptomatic === '是';
   const onLeave = report.onLeave === '是';
+  const afterSchool = report.afterSchool || student.afterSchool || '否';
   const careDate = soughtCare ? dateCell(report.careDate) : '無';
-  const careFacility = soughtCare ? report.careFacility || '無' : '無';
-  const diagnosis = soughtCare ? report.diagnosis || '無' : '無';
+  const careFacility = soughtCare ? report.careFacility : '無';
+  const diagnosis = soughtCare ? report.diagnosis : '無';
   const hospitalized = soughtCare ? report.hospitalized || '否' : '否';
+  const knownSymptoms = EPIDEMIC_SYMPTOMS.filter((symptom) => report.symptoms.includes(symptom));
+  const extraSymptoms = report.symptoms.filter(
+    (symptom) => !EPIDEMIC_SYMPTOMS.includes(symptom as (typeof EPIDEMIC_SYMPTOMS)[number])
+  );
   return [
     state.unitName.trim(),
     student.idType || '身分證',
@@ -68,9 +74,9 @@ export function buildEpidemicCsvRow(
     '',
     '',
     '',
-    report.afterSchool || student.afterSchool || '否',
-    report.afterSchool === '是' ? report.afterSchoolPlace : student.afterSchool === '是' ? student.afterSchoolPlace : '',
-    report.offCampusOrg || student.offCampusOrg,
+    afterSchool,
+    afterSchool === '是' ? report.afterSchoolPlace || student.afterSchoolPlace : '',
+    afterSchool === '是' ? report.offCampusOrg || student.offCampusOrg : '',
     student.contactName,
     excelPhoneFormula(student.contactMobile),
     student.contactHomePhone,
@@ -80,7 +86,7 @@ export function buildEpidemicCsvRow(
     student.phone,
     dateCell(report.onsetDate),
     dateCell(report.notifiedDate),
-    report.symptoms.join(','),
+    [...knownSymptoms, ...extraSymptoms].join(','),
     report.soughtCare,
     careDate,
     careFacility,

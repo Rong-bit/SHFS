@@ -17,13 +17,14 @@ import {
   sortedClassNames,
   teacherCountForClass,
 } from '../../utils/epidemicStore';
-import { mergeRoster } from '../../utils/epidemicRoster';
+import { formatEpidemicDate, formatEpidemicGender, mergeRoster } from '../../utils/epidemicRoster';
 import { buildEpidemicCsv, epidemicExportFileName } from '../../utils/epidemicExport';
 import {
   buildEpidemicFormUrl,
   deleteEpidemicRemote,
   epidemicCloudReady,
   fetchEpidemicPublicDoc,
+  isEpidemicFormToken,
   mergeRemoteSubmissions,
   publishEpidemicRoster,
 } from '../../utils/epidemicPublicSync';
@@ -81,6 +82,34 @@ export const EpidemicWorkbench: React.FC = () => {
     return persist({ ...next, remotePath: published.remotePath });
   };
 
+  const formUrl = (() => {
+    if (!isEpidemicFormToken(state.formToken)) return '';
+    try {
+      return buildEpidemicFormUrl(state.formToken, cloud.settings);
+    } catch {
+      return '';
+    }
+  })();
+
+  const refreshPublishedRoster = async (next: EpidemicState, lead: string) => {
+    if (!isEpidemicFormToken(next.formToken)) {
+      setMessage(lead);
+      return;
+    }
+    if (!epidemicCloudReady().ready) {
+      setMessage(`${lead} 雲端同步未開啟，學生填寫頁上的名冊尚未更新。`);
+      return;
+    }
+    try {
+      const saved = await publish(next);
+      setMessage(`${lead} 學生填寫頁名冊已更新。`);
+      return saved;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '名冊已儲存，但填寫頁更新失敗。');
+      setMessage(lead);
+    }
+  };
+
   const ensureLink = async () => {
     setError('');
     setMessage('');
@@ -88,9 +117,13 @@ export const EpidemicWorkbench: React.FC = () => {
       setError('雲端同步未開啟。這台電腦仍可代填與匯出；學生手機連結要等雲端同步開啟後才收得到。');
       return;
     }
+    if (state.students.length === 0) {
+      setError('請先匯入學生名冊。');
+      return;
+    }
     setBusy(true);
     try {
-      const token = state.formToken || newEpidemicFormToken();
+      const token = isEpidemicFormToken(state.formToken) ? state.formToken : newEpidemicFormToken();
       const next = persist({ ...state, formToken: token });
       const saved = await publish(next);
       await copyText(buildEpidemicFormUrl(saved.formToken, cloud.settings));
@@ -102,13 +135,27 @@ export const EpidemicWorkbench: React.FC = () => {
   };
 
   const regenerate = async () => {
-    if (!window.confirm('重新產生後，舊的學生連結會失效。已收回的填答仍留在這台電腦。')) return;
+    if (!window.confirm('重新產生後，舊的學生連結會失效。尚未收回的填答會先收回再換新連結。')) return;
     setBusy(true);
     setError('');
     try {
-      if (state.formToken) await deleteEpidemicRemote(state.formToken, state.remotePath);
+      let current = state;
+      if (isEpidemicFormToken(state.formToken) && cloud.ready) {
+        const { doc } = await fetchEpidemicPublicDoc(
+          state.formToken,
+          cloud.settings,
+          state.remotePath
+        );
+        if (doc) {
+          current = persist({
+            ...state,
+            reports: mergeRemoteSubmissions(state, doc.submissions),
+          });
+        }
+        await deleteEpidemicRemote(current.formToken, current.remotePath);
+      }
       const token = newEpidemicFormToken();
-      const next = persist({ ...state, formToken: token, remotePath: '' });
+      const next = persist({ ...current, formToken: token, remotePath: '' });
       if (cloud.ready) {
         const saved = await publish(next);
         await copyText(buildEpidemicFormUrl(saved.formToken, cloud.settings));
@@ -151,18 +198,32 @@ export const EpidemicWorkbench: React.FC = () => {
   };
 
   const exportCsv = () => {
+    if (!state.unitName.trim()) {
+      setError('請先填通報單位名稱，否則通報檔會被退件。');
+      return;
+    }
     const reports = state.reports.filter((r) => selected.includes(r.id));
     if (reports.length === 0) {
       setError('請先勾選要匯出的疫調。');
       return;
     }
+    const missing = reports.filter((report) => !studentById.has(report.studentId)).length;
     const csv = buildEpidemicCsv(state, reports);
+    const written = csv.replace(/^\uFEFF/, '').split('\r\n').length - 1;
+    if (written === 0) {
+      setError('勾選的疫調在名冊裡找不到學生，沒有寫出任何一列。');
+      return;
+    }
     downloadBlobFile(
       new Blob([csv], { type: 'text/csv;charset=utf-8' }),
       epidemicExportFileName()
     );
     setError('');
-    setMessage(`已匯出 ${reports.length} 筆。`);
+    setMessage(
+      missing > 0
+        ? `已匯出 ${written} 筆。另有 ${missing} 筆名冊已無該生，未寫入。`
+        : `已匯出 ${written} 筆。`
+    );
   };
 
   const openNewCase = (studentId: string) => {
@@ -223,12 +284,22 @@ export const EpidemicWorkbench: React.FC = () => {
       setError('這個班級座號已經有另一位學生。');
       return;
     }
-    persist({
+    const student: EpidemicStudent = {
+      ...editingStudent,
+      className: editingStudent.className.trim(),
+      seatNo: editingStudent.seatNo.trim(),
+      name: editingStudent.name.trim(),
+      gender: formatEpidemicGender(editingStudent.gender),
+      idNumber: editingStudent.idNumber.replace(/\s+/g, '').toUpperCase(),
+      birthDate: formatEpidemicDate(editingStudent.birthDate),
+    };
+    const next = persist({
       ...state,
-      students: state.students.map((s) => (s.id === editingStudent.id ? editingStudent : s)),
+      students: state.students.map((s) => (s.id === student.id ? student : s)),
     });
     setEditingStudent(null);
     setError('');
+    void refreshPublishedRoster(next, '已更新學生資料。');
   };
 
   return (
@@ -381,9 +452,9 @@ export const EpidemicWorkbench: React.FC = () => {
           <p className="text-sm text-slate-600">
             全校一條連結。學生選班級與座號、確認姓名後填寫。頁面不顯示身分證、地址與電話。
           </p>
-          {state.formToken && (
+          {formUrl && (
             <p className="text-xs break-all bg-slate-50 border border-slate-200 rounded-xl p-3">
-              {buildEpidemicFormUrl(state.formToken, cloud.settings)}
+              {formUrl}
             </p>
           )}
           <div className="flex flex-wrap gap-2">
@@ -520,10 +591,13 @@ export const EpidemicWorkbench: React.FC = () => {
           onClose={() => setImportOpen(false)}
           onImport={(incoming) => {
             const merged = mergeRoster(state.students, incoming);
-            persist({ ...state, students: merged.students });
+            const next = persist({ ...state, students: merged.students });
             setImportOpen(false);
-            setMessage(`名冊已更新：新增 ${merged.added} 人、更新 ${merged.updated} 人。`);
             setError('');
+            void refreshPublishedRoster(
+              next,
+              `名冊已更新：新增 ${merged.added} 人、更新 ${merged.updated} 人。`
+            );
           }}
         />
       )}

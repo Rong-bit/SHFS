@@ -6,7 +6,7 @@ import {
   resolveFirebaseWebConfig,
   type CloudSyncSettings,
 } from './cloudSync';
-import { rtdbFetch } from './firebaseRtdbClient';
+import { DEFAULT_FIREBASE_WEB_CONFIG, rtdbFetch } from './firebaseRtdbClient';
 import {
   EpidemicRemotePath,
   EpidemicReport,
@@ -30,6 +30,9 @@ export interface EpidemicPublicClass {
 
 export type EpidemicPublicSubmission = Omit<EpidemicReport, 'source'> & {
   source: 'student';
+  /** 換電腦重匯名冊後，用班級座號把填答對回學生，不靠本機亂數編號 */
+  className?: string;
+  seatNo?: string;
 };
 
 export interface EpidemicPublicDoc {
@@ -40,6 +43,10 @@ export interface EpidemicPublicDoc {
 }
 
 const TOKEN_RE = /^[a-zA-Z0-9]{8,128}$/;
+
+export function isEpidemicFormToken(token: string): boolean {
+  return TOKEN_RE.test(String(token || '').trim());
+}
 
 export function assertEpidemicToken(token: string): string {
   const clean = String(token || '').trim();
@@ -88,7 +95,7 @@ export function toPublicClasses(students: EpidemicStudent[]): EpidemicPublicClas
     seats: students
       .filter((s) => s.className === className)
       .map((s) => ({ studentId: s.id, seatNo: s.seatNo, name: s.name }))
-      .sort((a, b) => Number(a.seatNo) - Number(b.seatNo) || a.seatNo.localeCompare(b.seatNo, 'zh-Hant')),
+      .sort((a, b) => a.seatNo.localeCompare(b.seatNo, 'zh-Hant', { numeric: true })),
   }));
 }
 
@@ -154,6 +161,10 @@ export function buildEpidemicFormUrl(token: string, settings?: CloudSyncSettings
   const db = normalizeDatabaseUrl(settings?.databaseUrl || '');
   const fallback = normalizeDatabaseUrl(DEFAULT_DATABASE_URL);
   if (db && db !== fallback) url.searchParams.set('db', db);
+  const apiKey = (settings?.apiKey || '').trim();
+  if (apiKey && apiKey !== DEFAULT_FIREBASE_WEB_CONFIG.apiKey) {
+    url.searchParams.set('apiKey', apiKey);
+  }
   return url.toString();
 }
 
@@ -164,6 +175,7 @@ export function publicSettingsFromLocation(search: string): CloudSyncSettings {
     enabled: false,
     databaseUrl: db,
     schoolKey: '',
+    apiKey: params.get('apiKey') || undefined,
   });
   return {
     enabled: true,
@@ -234,11 +246,21 @@ export function mergeRemoteSubmissions(
     if (!raw || typeof raw !== 'object') continue;
     const id = String(raw.id || key);
     if (known.has(id)) continue;
-    if (!studentIds.has(String(raw.studentId || ''))) continue;
+    let studentId = String(raw.studentId || '');
+    if (!studentIds.has(studentId)) {
+      const className = String(raw.className || '').trim();
+      const seatNo = String(raw.seatNo || '').trim();
+      const matched = state.students.find(
+        (student) => student.className === className && student.seatNo === seatNo
+      );
+      if (!matched) continue;
+      studentId = matched.id;
+    }
+    const { className: _className, seatNo: _seatNo, ...report } = raw;
     extra.push({
-      ...raw,
+      ...report,
       id,
-      studentId: String(raw.studentId),
+      studentId,
       source: 'student',
       symptoms: Array.isArray(raw.symptoms) ? raw.symptoms.map((s) => String(s)) : [],
       submittedAt: Number(raw.submittedAt) || Date.now(),

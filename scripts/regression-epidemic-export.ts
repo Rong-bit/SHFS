@@ -13,6 +13,8 @@ import {
 } from '../src/utils/epidemicExport';
 import {
   formatEpidemicDate,
+  formatEpidemicGender,
+  matrixToRosterRecords,
   mergeRoster,
   parseStudentRosterRows,
   splitTaiwanAddress,
@@ -24,7 +26,7 @@ import {
   type EpidemicState,
   type EpidemicStudent,
 } from '../src/utils/epidemicStore';
-import { toPublicClasses } from '../src/utils/epidemicPublicSync';
+import { mergeRemoteSubmissions, toPublicClasses } from '../src/utils/epidemicPublicSync';
 
 assert.equal(epidemicCsvHeaders().length, 50);
 assert.equal(
@@ -37,6 +39,9 @@ assert.ok(EPIDEMIC_CSV_HEADER.endsWith(',備註'));
 
 assert.equal(formatEpidemicDate('2010-08-05'), '2010/8/5');
 assert.equal(formatEpidemicDate('2010/8/5'), '2010/8/5');
+assert.equal(formatEpidemicDate('99年8月5日'), '2010/8/5');
+assert.equal(formatEpidemicGender('男生'), '男');
+assert.equal(formatEpidemicGender('女生'), '女');
 assert.equal(excelPhoneFormula('0905705008'), '="0905705008"');
 assert.equal(excelPhoneFormula(''), '');
 
@@ -82,6 +87,28 @@ assert.equal(merged.added, 0);
 assert.equal(merged.updated, 1);
 assert.equal(merged.students.length, 1);
 assert.equal(merged.students[0].id, parsed.students[0].id);
+
+const moved = mergeRoster(merged.students, [
+  { ...merged.students[0], id: 'new-id', seatNo: '18', name: '賴尚均' },
+]);
+assert.equal(moved.updated, 1);
+assert.equal(moved.added, 0);
+assert.equal(moved.students.length, 1);
+assert.equal(moved.students[0].id, parsed.students[0].id);
+assert.equal(moved.students[0].seatNo, '18');
+
+const titled = matrixToRosterRecords([
+  ['小港高中學生名冊'],
+  ['班級', '座號', '姓名', '地址', '性別'],
+  ['二年十一班', '１７', '賴尚均', '高雄市小港區廈莊里11鄰廈莊五街47號', '男生'],
+]);
+assert.ok(titled);
+const fromTitle = parseStudentRosterRows(titled || []);
+assert.equal(fromTitle.students.length, 1);
+assert.equal(fromTitle.students[0].seatNo, '17');
+assert.equal(fromTitle.students[0].gender, '男');
+assert.equal(fromTitle.students[0].addressCity, '高雄市');
+assert.equal(fromTitle.students[0].addressDistrict, '小港區');
 
 const student: EpidemicStudent = {
   ...parsed.students[0],
@@ -145,7 +172,24 @@ assert.equal(cell('是否請假？(註12)'), '是');
 assert.equal(cell('請假起始日'), '2026/10/14');
 assert.equal(cell('請假結束日'), '');
 assert.equal(cell('最後入校日'), '2026/10/13');
+assert.equal(cell('校外機構名稱(註6)'), '');
 assert.equal(cell('聯絡人手機號碼(註6)'), '="0905705008"');
+
+const cared = buildEpidemicCsvRow(state, { ...student, offCampusOrg: '某某安親' }, {
+  ...report,
+  soughtCare: '是',
+  careDate: '2026/10/14',
+  careFacility: '',
+  diagnosis: '',
+  symptoms: ['咳嗽', '發燒 (耳溫≧38℃)'],
+  afterSchool: '否',
+});
+const caredCell = (name: string) => cared[headers.indexOf(name)];
+assert.equal(caredCell('是否就醫(註12)'), '是');
+assert.equal(caredCell('就醫紀錄-就醫院所名稱'), '');
+assert.equal(caredCell('就醫紀錄-醫師診斷'), '');
+assert.equal(caredCell('發病症狀(註11)'), '發燒 (耳溫≧38℃),咳嗽');
+assert.equal(caredCell('校外機構名稱(註6)'), '');
 assert.equal(
   cell('發病症狀(註11)'),
   '發燒 (耳溫≧38℃),肌肉痠痛,頭痛,極度倦怠感,咳嗽,喉嚨痛'
@@ -170,5 +214,21 @@ assert.deepEqual(published, [
 ]);
 assert.equal(JSON.stringify(published).includes('E125523081'), false);
 assert.equal(JSON.stringify(published).includes('0905705008'), false);
+
+const rematched = mergeRemoteSubmissions(
+  { ...state, students: [{ ...student, id: 'local-new' }], reports: [] },
+  {
+    sub1: {
+      ...report,
+      id: 'sub1',
+      studentId: 'old-browser-id',
+      className: '二年十一班',
+      seatNo: '17',
+      source: 'student',
+    },
+  }
+);
+assert.equal(rematched.length, 1);
+assert.equal(rematched[0].studentId, 'local-new');
 
 console.log('regression-epidemic-export: ok');

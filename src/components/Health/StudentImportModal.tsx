@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import * as XLSX from 'xlsx';
 import { ModalShell } from '../Common/ModalShell';
 import { EpidemicStudent } from '../../utils/epidemicStore';
-import { parseStudentRosterRows } from '../../utils/epidemicRoster';
+import { matrixToRosterRecords, parseStudentRosterRows } from '../../utils/epidemicRoster';
 
 type Props = {
   onClose: () => void;
@@ -22,14 +22,25 @@ export const StudentImportModal: React.FC<Props> = ({ onClose, onImport }) => {
     try {
       const buf = await file.arrayBuffer();
       const book = XLSX.read(buf, { type: 'array', cellDates: true });
-      const sheet = book.Sheets[book.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
-        defval: '',
-        raw: false,
-      });
-      const parsed = parseStudentRosterRows(rows);
-      setStudents(parsed.students);
-      setErrors(parsed.errors);
+      let best: ReturnType<typeof parseStudentRosterRows> | null = null;
+      for (const name of book.SheetNames) {
+        const matrix = XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[name], {
+          header: 1,
+          defval: '',
+          raw: false,
+        });
+        const rows = matrixToRosterRecords(matrix);
+        if (!rows) continue;
+        const parsed = parseStudentRosterRows(rows);
+        if (!best || parsed.students.length > best.students.length) best = parsed;
+      }
+      if (!best) {
+        setStudents([]);
+        setErrors(['找不到表頭。請確認檔案裡有班級、座號、姓名。']);
+        return;
+      }
+      setStudents(best.students);
+      setErrors(best.errors);
     } catch (err) {
       setStudents([]);
       setErrors([err instanceof Error ? err.message : '無法讀取這個檔案。']);

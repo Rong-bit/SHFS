@@ -71,6 +71,8 @@ export const EpidemicPublicForm: React.FC<Props> = ({ token }) => {
       ...draft,
       id: epidemicId('sub'),
       studentId: student.studentId,
+      className,
+      seatNo: student.seatNo,
       submittedAt: Date.now(),
       source: 'student',
     };
