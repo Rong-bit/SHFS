@@ -53,7 +53,8 @@ import { nonTeachingDateSet } from '../../utils/holidays';
 import { rankSubstituteCandidates } from '../../utils/substituteCandidates';
 import { findReusableLeaveNoticeBatch } from '../../utils/requestNumbers';
 import { formatDayPeriodSummary, formatPeriodsLabel } from '../../utils/periodLabels';
-import { buildPeriodDefinitions, isCounselingPeriod } from '../../utils/periodConfig';
+import { buildPeriodDefinitions, isCounselingPeriod, resolvePeriodConfig } from '../../utils/periodConfig';
+import { mergeExpandedPeriodSelection } from '../../utils/dispatchPeriodRange';
 import {
   formatTemporarySwapEffectLabel,
   validateTemporarySwapEffectiveDate,
@@ -300,11 +301,13 @@ export const StaffDispatchWorkbench: React.FC = () => {
   const [leaveDateMode, setLeaveDateMode] = useState<'single' | 'range'>('single');
   const [leaveDateStart, setLeaveDateStart] = useState<string>('');
   const [leaveDateEnd, setLeaveDateEnd] = useState<string>('');
-  /** 單節｜同日連續節次（如第1～7節） */
+  /** 單節｜同日連續節次（起迄含每日最後一節，例如第 8 節） */
   const [sessionPickMode, setSessionPickMode] = useState<'single' | 'periodRange'>('single');
   const [rangeDayOfWeek, setRangeDayOfWeek] = useState<DayOfWeek>(1);
   const [rangePeriodStart, setRangePeriodStart] = useState<number>(1);
-  const [rangePeriodEnd, setRangePeriodEnd] = useState<number>(7);
+  const [rangePeriodEnd, setRangePeriodEnd] = useState<number>(
+    () => resolvePeriodConfig(systemConfig).maxPeriod
+  );
   const [selectedSessionIds, setSelectedSessionIds] = useState<string[]>([]);
 
   // Reschedule specific（僅移入空堂）
@@ -711,20 +714,28 @@ export const StaffDispatchWorkbench: React.FC = () => {
     }
   }, [availableRangeDays, rangeDayOfWeek]);
 
-  // 連續節次：僅首次進入全選；之後只保留與範圍的交集（不整表覆寫）
+  // 連續節次：進入時全選。範圍加大（例如迄節改到第 8 節）時補勾新節，已取消的節不重勾。
   const prevSessionPickModeRef = React.useRef(sessionPickMode);
+  const prevRangeIdsRef = React.useRef<string[]>([]);
   React.useEffect(() => {
     if (sessionPickMode !== 'periodRange') {
       prevSessionPickModeRef.current = sessionPickMode;
+      prevRangeIdsRef.current = [];
       return;
     }
     const ids = periodRangeSessions.map((s) => s.id);
     const entering = prevSessionPickModeRef.current !== 'periodRange';
     prevSessionPickModeRef.current = sessionPickMode;
-    setSelectedSessionIds((prev) => {
-      if (entering) return ids;
-      return prev.filter((id) => ids.includes(id));
-    });
+    const previousRangeIds = prevRangeIdsRef.current;
+    prevRangeIdsRef.current = ids;
+    setSelectedSessionIds((prev) =>
+      mergeExpandedPeriodSelection({
+        entering,
+        previousSelected: prev,
+        previousRangeIds,
+        nextRangeIds: ids,
+      })
+    );
   }, [sessionPickMode, periodRangeSessions]);
 
   // 切換回單節／非派代時清掉多選
@@ -2189,7 +2200,7 @@ export const StaffDispatchWorkbench: React.FC = () => {
                               : 'bg-white text-slate-600 border-slate-300'
                           }`}
                         >
-                          連續節次（如第1～7節）
+                          連續節次（含最後一節）
                         </button>
                       </div>
                     </div>
@@ -2274,7 +2285,7 @@ export const StaffDispatchWorkbench: React.FC = () => {
                   {requestType === 'substitute' && sessionPickMode === 'periodRange' ? (
                     periodRangeSessions.length === 0 ? (
                       <div className="p-6 text-center text-slate-400 bg-slate-50 rounded-xl border border-slate-200 text-xs">
-                        該範圍內沒有排定課堂。請調整星期或起迄節次（例如第1～7節）。
+                        該範圍內沒有排定課堂。請調整星期或起迄節次。
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-96 overflow-y-auto pr-1">

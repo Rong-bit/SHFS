@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
   CourseSession, 
@@ -40,6 +40,7 @@ import {
   markCombinedSlotConcurrent,
 } from '../../utils/schoolDepartments';
 import { buildPeriodDefinitions, isCounselingPeriod } from '../../utils/periodConfig';
+import { mergeExpandedPeriodSelection } from '../../utils/dispatchPeriodRange';
 import { isPlaceholderSession } from '../../utils/resolveOriginalSession';
 import {
   formatTemporarySwapEffectLabel,
@@ -396,10 +397,15 @@ export const RequestModal: React.FC<RequestModalProps> = ({ initialSession, onCl
     });
   }, [requestType, teacherSessions, initialSession, leaveFilterDays]);
 
-  // 同日多節：星期對齊可選日；進入多節時預設全選該日課堂
+  // 同日多節：星期對齊可選日；進入時全選。之後新出現的節（如第 8 節）要補勾，已取消的不重勾。
+  const prevMultiRangeIdsRef = useRef<string[]>([]);
   useEffect(() => {
-    if (requestType !== 'substitute' || leavePickMode !== 'multi') return;
+    if (requestType !== 'substitute' || leavePickMode !== 'multi') {
+      prevMultiRangeIdsRef.current = [];
+      return;
+    }
     if (leaveDaysAvailable.length === 0) {
+      prevMultiRangeIdsRef.current = [];
       setMultiLeaveDay('');
       setSelectedLeaveSlotIds([]);
       return;
@@ -410,10 +416,17 @@ export const RequestModal: React.FC<RequestModalProps> = ({ initialSession, onCl
         : leaveDaysAvailable[0];
     if (day !== multiLeaveDay) setMultiLeaveDay(day);
     const daySessions = leaveSelectableSessions.filter((s) => s.dayOfWeek === day);
-    setSelectedLeaveSlotIds((prev) => {
-      const retained = prev.filter((id) => daySessions.some((s) => s.id === id));
-      return retained.length > 0 ? retained : daySessions.map((s) => s.id);
-    });
+    const ids = daySessions.map((s) => s.id);
+    const previousRangeIds = prevMultiRangeIdsRef.current;
+    prevMultiRangeIdsRef.current = ids;
+    setSelectedLeaveSlotIds((prev) =>
+      mergeExpandedPeriodSelection({
+        entering: previousRangeIds.length === 0,
+        previousSelected: prev,
+        previousRangeIds,
+        nextRangeIds: ids,
+      })
+    );
     if (daySessions[0]) {
       setLeaveDay(day);
       setLeavePeriod(daySessions[0].period);
