@@ -53,8 +53,12 @@ import { nonTeachingDateSet } from '../../utils/holidays';
 import { rankSubstituteCandidates } from '../../utils/substituteCandidates';
 import { findReusableLeaveNoticeBatch } from '../../utils/requestNumbers';
 import { formatDayPeriodSummary, formatPeriodsLabel } from '../../utils/periodLabels';
-import { buildPeriodDefinitions, isCounselingPeriod, resolvePeriodConfig } from '../../utils/periodConfig';
-import { mergeExpandedPeriodSelection } from '../../utils/dispatchPeriodRange';
+import { buildPeriodDefinitions, resolvePeriodConfig } from '../../utils/periodConfig';
+import {
+  fillEmptySessionSubstitutes,
+  mergeExpandedPeriodSelection,
+  publicDispatchRateCaption,
+} from '../../utils/dispatchPeriodRange';
 import {
   formatTemporarySwapEffectLabel,
   validateTemporarySwapEffectiveDate,
@@ -627,7 +631,8 @@ export const StaffDispatchWorkbench: React.FC = () => {
     ),
   ];
 
-  // 課堂／候選變更時自動補人選：使用者已點選則不覆寫；僅空值或現人選衝堂時補最佳
+  // 課堂／候選變更時補上空的節次。已指定的節不覆寫。
+  // 使用者已點選代理人後，新勾進的節（例如把迄節改到第 8 節）沿用同一人，但該節衝堂則留空。
   // 請假日無課（無可派代課堂）時清除殘留預選，避免「沒有原課堂卻有代課教師」
   React.useEffect(() => {
     if (requestType !== 'substitute') return;
@@ -642,25 +647,36 @@ export const StaffDispatchWorkbench: React.FC = () => {
       return;
     }
     if (sessionPickMode === 'periodRange') {
-      if (hasUserChosenSubstituteTeacher) return;
-      setSessionSubstituteIds((prev) => {
-        let changed = false;
-        const next = { ...prev };
-        batchSelectedSessions.forEach((session) => {
-          if (next[session.id]) return;
-          const cands = periodRangeCandidateMap[session.id] || [];
-          const free = cands.filter((c) => !c.hasClash && !c.examClashWaived);
-          const best =
-            free.find((c) => c.isSameSubject) ||
-            free.find((c) => c.isSameDept) ||
-            free[0];
-          if (best) {
-            next[session.id] = best.teacher.id;
-            changed = true;
-          }
-        });
-        return changed ? next : prev;
-      });
+      const candidatesBySession: Record<
+        string,
+        {
+          teacherId: string;
+          hasClash: boolean;
+          examClashWaived: boolean;
+          isSameSubject: boolean;
+          isSameDept: boolean;
+        }[]
+      > = {};
+      for (const sessionId of Object.keys(periodRangeCandidateMap)) {
+        candidatesBySession[sessionId] = (periodRangeCandidateMap[sessionId] || []).map(
+          (candidate) => ({
+            teacherId: candidate.teacher.id,
+            hasClash: candidate.hasClash,
+            examClashWaived: candidate.examClashWaived,
+            isSameSubject: candidate.isSameSubject,
+            isSameDept: candidate.isSameDept,
+          })
+        );
+      }
+      setSessionSubstituteIds((prev) =>
+        fillEmptySessionSubstitutes({
+          sessionIds: batchSelectedSessions.map((session) => session.id),
+          current: prev,
+          userHasChosen: hasUserChosenSubstituteTeacher,
+          chosenTeacherId: substituteTeacherId,
+          candidatesBySession,
+        })
+      );
       return;
     }
     if (candidateSubstitutes.length === 0) return;
@@ -1138,7 +1154,17 @@ export const StaffDispatchWorkbench: React.FC = () => {
       if (!substituteTeacherRequired && !substituteTeacherId && !missingPeriodSubstitutes) {
         // 僅代導師：無須代課教師
       } else if (substituteTeacherRequired && missingPeriodSubstitutes) {
-        alert('連續節次請為每一節指定代課教師（可為不同代理人；假單編號相同，通知單分張）。');
+        const missingPeriods = batchSelectedSessions
+          .filter((session) => !substituteIdResolved(session.id))
+          .map((session) => session.period)
+          .filter((period, index, all) => all.indexOf(period) === index)
+          .sort((a, b) => a - b);
+        const periodText = missingPeriods.map((period) => `第${period}節`).join('、');
+        alert(
+          periodText
+            ? `連續節次的${periodText}尚未指定代課教師。請在該節課堂卡片指定，或改選一位此節不衝堂的教師。各節可不同代理人，假單編號相同，通知單分張。`
+            : '連續節次請為每一節指定代課教師（可為不同代理人；假單編號相同，通知單分張）。'
+        );
         return;
       } else if (substituteTeacherRequired && !substituteTeacherId && sessionPickMode !== 'periodRange') {
         alert('請假派代須指定代課教師。');
@@ -2892,18 +2918,16 @@ export const StaffDispatchWorkbench: React.FC = () => {
                         )}
                         <div className="text-[11px] text-slate-400 mt-0.5">
                           {dispatchPaymentDisplay.kind === 'public'
-                            ? (() => {
-                                const ratePeriod =
-                                  sessionPickMode === 'periodRange'
-                                    ? batchSelectedSessions[0]?.period
-                                    : selectedOriginalSession?.period;
-                                const rate =
-                                  ratePeriod != null &&
-                                  isCounselingPeriod(ratePeriod, systemConfig)
-                                    ? systemConfig.nightHourlyRate
-                                    : systemConfig.dayHourlyRate;
-                                return `🏛️ 公費派代 (${rate}元/節)`;
-                              })()
+                            ? publicDispatchRateCaption(
+                                sessionPickMode === 'periodRange'
+                                  ? batchSelectedSessions.map((session) => session.period)
+                                  : selectedOriginalSession
+                                    ? [selectedOriginalSession.period]
+                                    : [],
+                                systemConfig,
+                                systemConfig.dayHourlyRate,
+                                systemConfig.nightHourlyRate
+                              )
                             : `👤 ${dispatchPaymentDisplay.label}（不入代課清冊）`}
                         </div>
                       </div>
