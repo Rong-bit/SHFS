@@ -1492,6 +1492,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       return;
     }
+    // 衛生組與生輔組同屬學務處，不可被對齊成第一位生輔人員
+    if (current && resolveStaffSubunit(current, 'student_affairs') === 'health_section') return;
     if (current && current.group === currentRole) return;
     const first = academicStaffList.find((s) => s.group === currentRole);
     if (first && first.id !== currentAcademicStaffId) {

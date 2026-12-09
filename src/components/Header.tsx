@@ -16,6 +16,7 @@ import {
   KeyRound,
   Type,
   Shield,
+  HeartPulse,
   Landmark,
   ChevronDown,
   Building2,
@@ -552,6 +553,16 @@ export const Header: React.FC = () => {
                 <Shield className="w-3.5 h-3.5" />
                 生輔組
               </button>
+              <button
+                type="button"
+                role="menuitem"
+                id="nav-role-health-section"
+                onClick={() => switchSubunit('health_section')}
+                className={menuItemClass(currentSubunit === 'health_section')}
+              >
+                <HeartPulse className="w-3.5 h-3.5" />
+                衛生組
+              </button>
             </OfficeRoleMenu>
 
             <button
@@ -622,6 +633,8 @@ export const Header: React.FC = () => {
                   <span className="text-slate-400 flex items-center gap-1">
                     {sub === 'cashier' || sub === 'general_dean' ? (
                       <Building2 className="w-3.5 h-3.5 text-amber-400" />
+                    ) : sub === 'health_section' ? (
+                      <HeartPulse className="w-3.5 h-3.5 text-amber-400" />
                     ) : sub === 'student_dean' || sub === 'student_section' ? (
                       <Shield className="w-3.5 h-3.5 text-amber-400" />
                     ) : sub === 'internship_dean' || sub === 'internship_section' ? (
@@ -839,6 +852,7 @@ export const Header: React.FC = () => {
                   items: [
                     { subunit: 'student_dean' as const, label: '學務主任', icon: Landmark },
                     { subunit: 'student_section' as const, label: '生輔組', icon: Shield },
+                    { subunit: 'health_section' as const, label: '衛生組', icon: HeartPulse },
                   ],
                 },
               ] as const

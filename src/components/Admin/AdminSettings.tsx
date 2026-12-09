@@ -206,6 +206,14 @@ const STAFF_TITLE_PRESETS: Record<string, { badge: string; responsibleScope: str
     badge: '巡堂會辦 · 生活輔導',
     responsibleScope: '巡堂異常會辦、生活輔導與秩序關懷',
   },
+  衛生組長: {
+    badge: '學生疫調 · 傳染病通報',
+    responsibleScope: '全校學生名冊、上呼吸道感染疫調與通報匯出',
+  },
+  衛生組組員: {
+    badge: '經辦 · 學生疫調',
+    responsibleScope: '學生疫調填答彙整、名冊維護與通報檔匯出',
+  },
   校長: {
     badge: '每周彙整 · 核章指示',
     responsibleScope: '巡堂異常每周彙整核章與指示用語',
@@ -233,7 +241,7 @@ const STAFF_OFFICE_TITLE_OPTIONS: Record<StaffFormOffice, string[]> = {
   internship: ['實習主任', '實習組長'],
   general: ['總務主任'],
   accounting: ['出納組長', '出納組組員'],
-  student_affairs: ['學務主任', '生輔組長'],
+  student_affairs: ['學務主任', '生輔組長', '衛生組長', '衛生組組員'],
   principal: ['校長', '秘書'],
 };
 
@@ -3400,7 +3408,7 @@ export const AdminSettings: React.FC = () => {
                 <span>行政經辦人員名冊維護</span>
               </h3>
               <p className="text-xs text-slate-500 mt-1">
-                此處設定之人員姓名與職稱，將即時同步連動至各組對應的作業畫面：教學組連動「經辦切換選單、派代工作台、調代課簽章審核、代課通知單」；出納組連動「鐘點費結算清冊」；生輔組／學務／實習／總務／校長連動「巡堂異常會辦與核章」。
+                此處設定之人員姓名與職稱，將即時同步連動至各組對應的作業畫面：教學組連動「經辦切換選單、派代工作台、調代課簽章審核、代課通知單」；出納組連動「鐘點費結算清冊」；生輔組／學務／實習／總務／校長連動「巡堂異常會辦與核章」；衛生組連動「學生疫調」。
                 巡堂會辦收件人來自本名冊（非「全校教師師資名冊」）：新增時先選處室（教務處／實習處／總務處／學務處／出納組／校長室），再選職稱。
                 若該人已在師資名冊有信箱（或已批次匯入），姓名對上後會自動帶入，不必重複輸入。
               </p>
@@ -3420,7 +3428,7 @@ export const AdminSettings: React.FC = () => {
           {([
             { grp: 'academic' as const, label: '教務／實習／總務主任名冊', dot: 'bg-indigo-500' },
             { grp: 'accounting' as const, label: '總務處・出納組', dot: 'bg-teal-500' },
-            { grp: 'student_affairs' as const, label: '學務處（學務主任／生輔組）', dot: 'bg-sky-500' },
+            { grp: 'student_affairs' as const, label: '學務處（學務主任／生輔組／衛生組）', dot: 'bg-sky-500' },
             { grp: 'principal' as const, label: '校長室', dot: 'bg-slate-600' },
           ]).map(({ grp, label: groupLabel, dot }) => {
             const members = academicStaffList.filter((s) => {
@@ -4054,7 +4062,7 @@ export const AdminSettings: React.FC = () => {
                     <option value="internship">實習處（實習主任／實習組）</option>
                     <option value="general">總務處（總務主任）</option>
                     <option value="accounting">出納組</option>
-                    <option value="student_affairs">學務處（學務主任／生輔組）</option>
+                    <option value="student_affairs">學務處（學務主任／生輔組／衛生組）</option>
                     <option value="principal">校長室</option>
                   </select>
                 </div>
