@@ -37,6 +37,36 @@ import {
   leaveRangeCoversDate,
 } from '../../utils/leaveDates';
 import { isoDaysAgo, settlementPeriodContainingIso } from '../../utils/settlementPeriod';
+import { isLocalAuthTrusted, teacherAuthTrustKey } from '../../utils/localAuthTrust';
+
+function ScheduleLockPanel({
+  onUnlock,
+  tall,
+}: {
+  onUnlock: () => void;
+  tall?: boolean;
+}) {
+  return (
+    <div
+      className={`bg-slate-950 text-white rounded-2xl border border-slate-800 flex flex-col items-center justify-center text-center px-6 ${
+        tall ? 'min-h-[320px] py-10' : 'min-h-[180px] py-8'
+      }`}
+    >
+      <Lock className="w-8 h-8 text-slate-400" />
+      <p className="mt-3 font-bold">輸入登入密碼後才看得到課表與本週節數</p>
+      <p className="mt-1 text-sm text-slate-400 max-w-sm">
+        含兼課節數與每月預估超鐘點費。請輸入這位教師的登入密碼。
+      </p>
+      <button
+        type="button"
+        onClick={onUnlock}
+        className="mt-4 min-h-11 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold touch-manipulation"
+      >
+        輸入密碼
+      </button>
+    </div>
+  );
+}
 
 export const TeacherSchedule: React.FC = () => {
   const { 
@@ -63,6 +93,7 @@ export const TeacherSchedule: React.FC = () => {
   const [newPassword, setNewPassword] = useState('');
   const [passwordSavedNotice, setPasswordSavedNotice] = useState(false);
   const [passwordError, setPasswordError] = useState('');
+  const [unlockedTeacherIds, setUnlockedTeacherIds] = useState<string[]>([]);
   const [mobileDay, setMobileDay] = useState<DayOfWeek>(() => {
     const today = new Date().getDay();
     return today >= 1 && today <= 5 ? (today as DayOfWeek) : 1;
@@ -85,6 +116,22 @@ export const TeacherSchedule: React.FC = () => {
       </div>
     );
   }
+
+  const requirePassword = systemConfig.authConfig?.requirePassword !== false;
+  const scheduleUnlocked =
+    !requirePassword ||
+    unlockedTeacherIds.includes(currentTeacher.id) ||
+    isLocalAuthTrusted(teacherAuthTrustKey(currentTeacher.id));
+  const rememberUnlock = (teacherId: string) => {
+    setUnlockedTeacherIds((ids) => (ids.includes(teacherId) ? ids : [...ids, teacherId]));
+  };
+  const unlockSchedule = () => {
+    requestTeacherActionAuth(
+      currentTeacher.id,
+      () => rememberUnlock(currentTeacher.id),
+      '查看課表與本週節數'
+    );
+  };
 
   // Teacher sessions（含舊版誤改到代課老師、註記仍寫原任課者）
   const teacherSessions = sessions.filter(
@@ -159,6 +206,7 @@ export const TeacherSchedule: React.FC = () => {
     requestTeacherActionAuth(
       currentTeacher.id,
       () => {
+        rememberUnlock(currentTeacher.id);
         if (session) {
           setSelectedSessionForModal(session);
         } else {
@@ -211,6 +259,7 @@ export const TeacherSchedule: React.FC = () => {
                         requestTeacherActionAuth(
                           currentTeacher.id,
                           () => {
+                            rememberUnlock(currentTeacher.id);
                             setNewPassword(''); // 不回填雜湊／明文，留空表示重新設定
                             setPasswordError('');
                             setPasswordSavedNotice(false);
@@ -234,6 +283,7 @@ export const TeacherSchedule: React.FC = () => {
                         requestTeacherActionAuth(
                           currentTeacher.id,
                           () => {
+                            rememberUnlock(currentTeacher.id);
                             setEditPhone(currentTeacher.phone || '');
                             setEditEmail(currentTeacher.email || '');
                             setContactSavedNotice(false);
@@ -269,6 +319,8 @@ export const TeacherSchedule: React.FC = () => {
           </div>
         </div>
 
+        {scheduleUnlocked ? (
+        <>
         {/* Periods Stat Card */}
         <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col justify-between">
           <div>
@@ -351,10 +403,17 @@ export const TeacherSchedule: React.FC = () => {
             </span>
           </div>
         </div>
+        </>
+        ) : (
+          <div className="md:col-span-2">
+            <ScheduleLockPanel onUnlock={unlockSchedule} />
+          </div>
+        )}
 
       </div>
 
       {/* Weekly Schedule Table：手機先看今天的課，個人資料放下面 */}
+      {scheduleUnlocked ? (
       <div className="order-1 md:order-2 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         
         {/* Table Header / Title */}
@@ -710,6 +769,11 @@ export const TeacherSchedule: React.FC = () => {
           </table>
         </div>
       </div>
+      ) : (
+        <div className="order-1 md:order-2">
+          <ScheduleLockPanel onUnlock={unlockSchedule} tall />
+        </div>
+      )}
 
       {/* Request Modal */}
       {isModalOpen && (

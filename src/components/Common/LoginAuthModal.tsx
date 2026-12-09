@@ -162,7 +162,7 @@ export const LoginAuthModal: React.FC<LoginAuthModalProps> = ({
   if (target.type === 'teacher_action' && targetTeacher) {
     targetTitle = targetTeacher.name;
     targetSubtitle = target.actionName ? `即將執行：${target.actionName}` : '調代課申請身分確認';
-    targetBadge = '申請送件驗證';
+    targetBadge = target.actionName?.startsWith('查看') ? '課表查看驗證' : '申請送件驗證';
     expectedPassword = targetTeacher.password || auth.defaultTeacherPassword || '1234';
     const custom = Boolean(targetTeacher.password);
     hint = custom

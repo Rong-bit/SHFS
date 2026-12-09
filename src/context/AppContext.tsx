@@ -688,7 +688,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setIsLoginAuthOpen(true);
   };
 
-  // Switching teacher schedule view is open & instantaneous
+  // 切換教師不驗密碼。課表、本週節數與超鐘點費在教師課表頁另驗登入密碼。
   const requestTeacherSwitchWithAuth = (targetTeacherId: string) => {
     setCurrentTeacherId(targetTeacherId);
     setCurrentRole('teacher');
