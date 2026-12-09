@@ -10,6 +10,7 @@ export type StaffSubunit =
   | 'cashier'
   | 'student_dean'
   | 'student_section'
+  | 'health_section'
   | 'principal';
 
 export type OfficeNavKey = 'academic' | 'internship' | 'general' | 'student_affairs';
@@ -57,6 +58,12 @@ export function isStudentSectionStaff(staff: Pick<AcademicStaff, 'title'>): bool
   return t.includes('生輔');
 }
 
+/** 衛生組：職稱含「衛生」，不與學務主任、生輔組混用 */
+export function isHealthSectionStaff(staff: Pick<AcademicStaff, 'title'>): boolean {
+  if (isStudentAffairsDeanStaff(staff)) return false;
+  return titleOf(staff).includes('衛生');
+}
+
 /** 校長室人員：校長或秘書（相容僅寫職稱、未寫 group 的舊資料） */
 export function isPrincipalOfficeStaff(
   staff: Pick<AcademicStaff, 'title' | 'group'>
@@ -82,8 +89,9 @@ export function resolveStaffSubunit(
   if (isGeneralAffairsDeanStaff(staff)) return 'general_dean';
   if (isCashierStaff(staff) || role === 'accounting') return 'cashier';
   if (isStudentAffairsDeanStaff(staff)) return 'student_dean';
+  if (isHealthSectionStaff(staff)) return 'health_section';
   if (isStudentSectionStaff(staff) || (staff.group || '') === 'student_affairs') {
-    return isStudentAffairsDeanStaff(staff) ? 'student_dean' : 'student_section';
+    return 'student_section';
   }
   if (isPrincipalOfficeStaff(staff) || role === 'principal') return 'principal';
 
@@ -105,6 +113,7 @@ export function roleForSubunit(subunit: StaffSubunit): UserRole {
       return 'accounting';
     case 'student_dean':
     case 'student_section':
+    case 'health_section':
       return 'student_affairs';
     case 'principal':
       return 'principal';
@@ -143,6 +152,8 @@ export function officeMembers(list: AcademicStaff[], subunit: StaffSubunit): Aca
       return list.filter(
         (s) => (s.group || '') === 'student_affairs' && isStudentSectionStaff(s)
       );
+    case 'health_section':
+      return list.filter(isHealthSectionStaff);
     case 'principal':
       return list.filter(isPrincipalOfficeStaff);
     default:
@@ -176,6 +187,8 @@ export function subunitLoginLabel(subunit: StaffSubunit): string {
       return '學務處・學務主任';
     case 'student_section':
       return '學務處・生輔組';
+    case 'health_section':
+      return '學務處・衛生組';
     case 'principal':
       return '校長室';
   }

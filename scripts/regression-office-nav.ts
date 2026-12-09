@@ -135,6 +135,40 @@ assert.equal(
 
 assert.equal(subunitLoginLabel('internship_dean'), '實習處・實習主任');
 assert.equal(subunitLoginLabel('student_section'), '學務處・生輔組');
+assert.equal(subunitLoginLabel('health_section'), '學務處・衛生組');
+assert.equal(roleForSubunit('health_section'), 'student_affairs');
+
+expectSub('衛生組長', 'student_affairs', 'health_section');
+expectSub('衛生組組員', 'student_affairs', 'health_section');
+
+const withHealth = [
+  ...list,
+  {
+    id: 'health-1',
+    name: '衛生組測試',
+    title: '衛生組長',
+    badge: '學生疫調',
+    email: '',
+    phone: '',
+    responsibleScope: '疫調',
+    group: 'student_affairs' as const,
+  },
+];
+assert.ok(
+  officeMembers(withHealth, 'health_section').some((s) => s.id === 'health-1'),
+  '衛生組長應出現在衛生組登入名單'
+);
+assert.ok(
+  !officeMembers(withHealth, 'student_section').some((s) => s.title.includes('衛生')),
+  '衛生組不可進生輔組名單'
+);
+assert.equal(
+  officeNavActive('student_affairs', 'student_affairs', {
+    title: '衛生組長',
+    group: 'student_affairs',
+  }),
+  true
+);
 
 // 派代工作台不可把實習／總務主任當成教學組經辦
 assert.equal(isTeachingAffairsWorkbenchStaff({ title: '教學組長', group: 'academic' }), true);

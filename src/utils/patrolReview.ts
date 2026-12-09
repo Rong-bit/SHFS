@@ -12,7 +12,7 @@ import {
   PatrolSignOffAction,
   Teacher,
 } from '../types';
-import { isPrincipalOfficeStaff } from './academicOfficeStaff';
+import { isHealthSectionStaff, isPrincipalOfficeStaff } from './academicOfficeStaff';
 import { teacherNameMatches } from './schoolDepartments';
 import { lookupTeacherEmail } from './teacherEmailImporter';
 
@@ -531,6 +531,7 @@ export function resolvePatrolReviewRecipients(params: {
   if (roles.student_affairs || roles.dean_student) {
     for (const s of academicStaffList) {
       if ((s.group || 'academic') === 'student_affairs') {
+        if (isHealthSectionStaff(s)) continue;
         if (isDeanStudentStaff(s)) {
           if (roles.dean_student) pushStaff('dean_student', s);
         } else if (roles.student_affairs) {
@@ -858,8 +859,14 @@ export function viewerReviewRoles(params: {
     roles.push('principal');
   }
   if (group === 'student_affairs') {
-    // 學務主任只走學務主任角色，勿同時當生輔組（戳章會變生輔組／主任）
-    if (viewer.staffTitle && isDeanStudentStaff(stub(viewer.staffTitle, 'student_affairs'))) {
+    // 衛生組只做疫調，不參與巡堂會辦核章
+    if (viewer.staffTitle && isHealthSectionStaff(stub(viewer.staffTitle, 'student_affairs'))) {
+      /* 不加入生輔會辦角色 */
+    } else if (
+      viewer.staffTitle &&
+      isDeanStudentStaff(stub(viewer.staffTitle, 'student_affairs'))
+    ) {
+      // 學務主任只走學務主任角色，勿同時當生輔組（戳章會變生輔組／主任）
       roles.push('dean_student');
     } else {
       roles.push('student_affairs');

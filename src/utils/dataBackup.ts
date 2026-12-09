@@ -1,11 +1,12 @@
 import { STORAGE_KEYS } from '../context/AppContext';
 import { clearLocalAuthTrust } from './localAuthTrust';
 import { isPasswordHash } from './passwordCrypto';
+import { EPIDEMIC_STORAGE_KEY } from './epidemicStore';
 import { PATROL_PENDING_KEY, PATROL_RECORDS_KEY } from './patrolSync';
 import { PATROL_REVIEW_KEY, PATROL_REVIEW_PENDING_KEY } from './patrolReviewSync';
 
 /** 不在 STORAGE_KEYS 的本機資料；還原時舊備份沒有這些欄位就保留現有資料 */
-const EXTRA_BACKUP_KEYS = [PATROL_RECORDS_KEY, PATROL_REVIEW_KEY];
+const EXTRA_BACKUP_KEYS = [PATROL_RECORDS_KEY, PATROL_REVIEW_KEY, EPIDEMIC_STORAGE_KEY];
 
 export const BACKUP_APP_ID = 'SHFS';
 export const BACKUP_VERSION = 2;

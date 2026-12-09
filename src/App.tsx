@@ -16,6 +16,9 @@ import {
   readPatrolReviewFocusId,
   suggestRoleForPatrolReviewFocus,
 } from './utils/patrolDeepLink';
+import { resolveStaffSubunit } from './utils/academicOfficeStaff';
+import { EpidemicWorkbench } from './components/Health/EpidemicWorkbench';
+import { EpidemicPublicForm } from './components/Health/EpidemicPublicForm';
 
 const PATROL_FOCUS_ROLE_LABEL: Record<string, string> = {
   teacher: '教師',
@@ -26,7 +29,8 @@ const PATROL_FOCUS_ROLE_LABEL: Record<string, string> = {
 
 const AppContent: React.FC = () => {
   const { 
-    currentRole, 
+    currentRole,
+    currentAcademicStaff,
     printModalRequest, 
     setPrintModalRequest, 
     isImportModalOpen, 
@@ -79,7 +83,13 @@ const AppContent: React.FC = () => {
         {currentRole === 'teacher' && <TeacherPortalMain />}
         {currentRole === 'academic' && <AcademicAffairsMain />}
         {currentRole === 'accounting' && <AccountingSettlement />}
-        {(currentRole === 'student_affairs' || currentRole === 'principal') && (
+        {currentRole === 'student_affairs' &&
+          resolveStaffSubunit(currentAcademicStaff, currentRole) === 'health_section' && (
+            <EpidemicWorkbench />
+          )}
+        {(currentRole === 'principal' ||
+          (currentRole === 'student_affairs' &&
+            resolveStaffSubunit(currentAcademicStaff, currentRole) !== 'health_section')) && (
           <PatrolAffairsMain key={currentRole} />
         )}
         {currentRole === 'admin' && <AdminSettings />}
@@ -125,10 +135,17 @@ const AppContent: React.FC = () => {
   );
 };
 
+function readEpidemicFormToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  const token = new URLSearchParams(window.location.search).get('epidemicForm');
+  return token && /^[a-zA-Z0-9]{8,128}$/.test(token) ? token : null;
+}
+
 export default function App() {
+  const epidemicToken = readEpidemicFormToken();
   return (
     <AppProvider>
-      <AppContent />
+      {epidemicToken ? <EpidemicPublicForm token={epidemicToken} /> : <AppContent />}
     </AppProvider>
   );
 }
