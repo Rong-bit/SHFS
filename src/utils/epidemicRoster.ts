@@ -16,12 +16,15 @@ const HEADER_ALIASES: Record<string, keyof EpidemicStudent | 'addressFull'> = {
   學生姓名: 'name',
   性別: 'gender',
   身分證: 'idNumber',
+  身份證: 'idNumber',
   身分證字號: 'idNumber',
+  身份證字號: 'idNumber',
   身分證號: 'idNumber',
   '身分證/居留證/護照字號': 'idNumber',
   證號: 'idNumber',
   證號類型: 'idType',
   出生日期: 'birthDate',
+  出生年月日: 'birthDate',
   生日: 'birthDate',
   '通訊地址-縣市': 'addressCity',
   縣市: 'addressCity',
@@ -40,8 +43,12 @@ const HEADER_ALIASES: Record<string, keyof EpidemicStudent | 'addressFull'> = {
   聯絡人手機: 'contactMobile',
   手機: 'contactMobile',
   家長手機: 'contactMobile',
+  學生行動電話: 'contactMobile',
+  行動電話: 'contactMobile',
+  學生手機: 'contactMobile',
   聯絡人家用電話: 'contactHomePhone',
   家用電話: 'contactHomePhone',
+  戶籍電話: 'contactHomePhone',
   市話: 'contactHomePhone',
   聯絡電話: 'phone',
   是否就讀課後照顧班: 'afterSchool',
@@ -116,6 +123,8 @@ export function formatEpidemicDate(value: unknown): string {
   }
   const text = unwrapExcelText(String(value ?? '')).trim();
   if (!text || text === '無') return '';
+  const adText = text.match(/^(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})/);
+  if (adText) return `${Number(adText[1])}/${Number(adText[2])}/${Number(adText[3])}`;
   const rocText = text.match(/^(?:民國)?\s*(\d{2,3})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})/);
   if (rocText) {
     const y = Number(rocText[1]);
@@ -222,6 +231,13 @@ export function matrixToRosterRecords(matrix: unknown[][]): Record<string, unkno
   return rows;
 }
 
+/** Excel 常把 09 開頭的手機存成數字，前導 0 會不見。 */
+function normalizeMobile(value: string): string {
+  const compact = value.replace(/[\s-]/g, '');
+  if (/^9\d{8}$/.test(compact)) return `0${compact}`;
+  return compact;
+}
+
 function cellText(value: unknown): string {
   if (value == null) return '';
   if (value instanceof Date) return formatEpidemicDate(value);
@@ -297,7 +313,7 @@ export function parseStudentRosterRows(rows: Record<string, unknown>[]): RosterP
       className,
       seatNo,
       contactName: picked.contactName || '',
-      contactMobile: (picked.contactMobile || '').replace(/\s+/g, ''),
+      contactMobile: normalizeMobile(picked.contactMobile || ''),
       contactHomePhone: picked.contactHomePhone || '',
       addressCity: city,
       addressDistrict: district,

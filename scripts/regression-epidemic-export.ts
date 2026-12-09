@@ -40,6 +40,7 @@ assert.ok(EPIDEMIC_CSV_HEADER.endsWith(',備註'));
 assert.equal(formatEpidemicDate('2010-08-05'), '2010/8/5');
 assert.equal(formatEpidemicDate('2010/8/5'), '2010/8/5');
 assert.equal(formatEpidemicDate('99年8月5日'), '2010/8/5');
+assert.equal(formatEpidemicDate('2010年8月5日'), '2010/8/5');
 assert.equal(formatEpidemicGender('男生'), '男');
 assert.equal(formatEpidemicGender('女生'), '女');
 assert.equal(excelPhoneFormula('0905705008'), '="0905705008"');
@@ -109,6 +110,32 @@ assert.equal(fromTitle.students[0].seatNo, '17');
 assert.equal(fromTitle.students[0].gender, '男');
 assert.equal(fromTitle.students[0].addressCity, '高雄市');
 assert.equal(fromTitle.students[0].addressDistrict, '小港區');
+
+const schoolFile = parseStudentRosterRows([
+  {
+    班級: '二年十一班',
+    座號: '1',
+    學號: '11000001',
+    身份證: 'a123456789',
+    姓名: '王小明',
+    性別: '男',
+    血型: 'A',
+    出生年月日: '2010年8月5日',
+    學生行動電話: '912000000',
+    家長姓名: '王大明',
+    通訊地址: '高雄市小港區平和路1號',
+    戶籍電話: '07-8012345',
+  },
+]);
+assert.equal(schoolFile.errors.length, 0, schoolFile.errors.join('；'));
+assert.equal(schoolFile.students.length, 1);
+assert.equal(schoolFile.students[0].idNumber, 'A123456789');
+assert.equal(schoolFile.students[0].birthDate, '2010/8/5');
+assert.equal(schoolFile.students[0].contactMobile, '0912000000');
+assert.equal(schoolFile.students[0].contactName, '王大明');
+assert.equal(schoolFile.students[0].contactHomePhone, '07-8012345');
+assert.equal(schoolFile.students[0].addressCity, '高雄市');
+assert.notEqual(schoolFile.students[0].idNumber, '11000001');
 
 const student: EpidemicStudent = {
   ...parsed.students[0],
