@@ -118,9 +118,9 @@ export const PatrolClassPeriodBoard: React.FC = () => {
                     <p className="text-sm font-bold text-slate-800 mt-1 break-words">
                       {lesson.subjectName || '（未填科目）'}
                     </p>
-                    <p className="text-sm text-slate-700 mt-0.5 break-words">
-                      任課：{teachers || '（未填老師）'}
-                    </p>
+                    {teachers && (
+                      <p className="text-sm text-slate-700 mt-0.5 break-words">任課：{teachers}</p>
+                    )}
                     {lesson.venueName && (
                       <p className="text-xs text-slate-500 mt-1 break-words">{lesson.venueName}</p>
                     )}

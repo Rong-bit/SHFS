@@ -387,12 +387,19 @@ export function listClassPeriodLessons(params: {
   return { closed: false, reason, lessons };
 }
 
-/** 代課寫成「代課老師（代 原任課老師）」；沒有代課就只顯示任課老師 */
+const UNASSIGNED_TEACHER_NAME = '未指派教師';
+
+/** 課表占位「未指派教師」不是任課老師，顯示時略過 */
+export function assignedTeacherNames(names: string[]): string[] {
+  return names.map((name) => name.trim()).filter((name) => name && name !== UNASSIGNED_TEACHER_NAME);
+}
+
+/** 代課寫成「代課老師（代 原任課老師）」；沒有代課就只顯示任課老師。未指派教師不顯示。 */
 export function formatClassPeriodTeachers(
   lesson: Pick<ClassPeriodLesson, 'teacherNames' | 'originalTeacherNames'>
 ): string {
-  const teaching = lesson.teacherNames.filter(Boolean).join('、');
-  const original = lesson.originalTeacherNames.filter(Boolean).join('、');
+  const teaching = assignedTeacherNames(lesson.teacherNames).join('、');
+  const original = assignedTeacherNames(lesson.originalTeacherNames).join('、');
   if (!teaching) return '';
   if (original && teaching !== original) return `${teaching}（代 ${original}）`;
   return teaching;
