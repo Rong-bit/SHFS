@@ -5,6 +5,7 @@ import { buildPeriodDefinitions } from '../../utils/periodConfig';
 import {
   currentPeriod,
   formatClassPeriodTeachers,
+  isHiddenClassPeriodLesson,
   listClassPeriodLessons,
 } from '../../utils/patrolSchedule';
 
@@ -31,7 +32,9 @@ export const PatrolClassPeriodBoard: React.FC = () => {
     [sessions, requests, systemConfig, date, period]
   );
 
-  const teaching = board.lessons.filter((lesson) => !lesson.free);
+  const teaching = board.lessons.filter(
+    (lesson) => !lesson.free && !isHiddenClassPeriodLesson(lesson)
+  );
   const teachingClassCount = new Set(teaching.map((lesson) => lesson.className)).size;
   const periodLabel = periodDefs.find((p) => p.period === period)?.label || `第${period}節`;
 

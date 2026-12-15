@@ -8,6 +8,7 @@ import { CourseSession, SubstituteRequest } from '../src/types';
 import { dateToDayOfWeek } from '../src/utils/leaveDates';
 import {
   formatClassPeriodTeachers,
+  isHiddenClassPeriodLesson,
   listClassPeriodLessons,
 } from '../src/utils/patrolSchedule';
 
@@ -323,6 +324,46 @@ assert.equal(
   }),
   '陳代課'
 );
+
+const elective = session({
+  id: 'elective',
+  className: '三年級選修班',
+  subjectName: '藝術與生活',
+  teacherId: 't-art',
+  teacherName: '藝術老師',
+  venueName: '三年級選修班 原班普通教室',
+});
+const realArt = session({
+  id: 'real-art',
+  className: '冷一孝',
+  subjectName: '藝術與生活',
+  teacherId: 't-art',
+  teacherName: '藝術老師',
+  venueName: '冷一孝 原班普通教室',
+});
+const kept = session({
+  id: 'kept',
+  className: '冷一忠',
+  subjectName: '國文',
+  teacherId: 't-wang',
+  teacherName: '王小明',
+  venueName: '冷一忠 原班普通教室',
+});
+const visible = listClassPeriodLessons({
+  sessions: [elective, realArt, kept],
+  requests: [],
+  config: {},
+  isoDate: ISO,
+  period: 1,
+}).lessons.filter((lesson) => !lesson.free && !isHiddenClassPeriodLesson(lesson));
+assert.deepEqual(
+  visible.map((lesson) => `${lesson.className} ${lesson.subjectName}`).sort(),
+  ['冷一孝 藝術與生活', '冷一忠 國文'].sort(),
+  '選修班整筆不顯示；一般班的藝術與生活仍保留'
+);
+assert.equal(isHiddenClassPeriodLesson(elective), true);
+assert.equal(isHiddenClassPeriodLesson(realArt), false);
+assert.equal(isHiddenClassPeriodLesson(kept), false);
 
 const names = normal.lessons.map((l) => l.className);
 assert.deepEqual(

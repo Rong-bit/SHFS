@@ -389,6 +389,17 @@ export function listClassPeriodLessons(params: {
 
 const UNASSIGNED_TEACHER_NAME = '未指派教師';
 
+/**
+ * 校長當節課況不列出的占位課堂。
+ * 「三年級選修班」這類選修班不是原班，整筆不顯示（含藝術與生活、原班普通教室）。
+ * 本節無課由畫面另略過。
+ */
+export function isHiddenClassPeriodLesson(
+  lesson: Pick<ClassPeriodLesson, 'className' | 'subjectName'>
+): boolean {
+  return lesson.className.trim().includes('選修班');
+}
+
 /** 課表占位「未指派教師」不是任課老師，顯示時略過 */
 export function assignedTeacherNames(names: string[]): string[] {
   return names.map((name) => name.trim()).filter((name) => name && name !== UNASSIGNED_TEACHER_NAME);
