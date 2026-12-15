@@ -8,6 +8,7 @@ import { CourseSession, SubstituteRequest } from '../src/types';
 import { dateToDayOfWeek } from '../src/utils/leaveDates';
 import {
   formatClassPeriodTeachers,
+  groupClassPeriodLessonsByGrade,
   isHiddenClassPeriodLesson,
   listClassPeriodLessons,
 } from '../src/utils/patrolSchedule';
@@ -364,6 +365,24 @@ assert.deepEqual(
 assert.equal(isHiddenClassPeriodLesson(elective), true);
 assert.equal(isHiddenClassPeriodLesson(realArt), false);
 assert.equal(isHiddenClassPeriodLesson(kept), false);
+
+const gradeRows = groupClassPeriodLessonsByGrade([
+  { className: '電機三乙' },
+  { className: '資訊二甲' },
+  { className: '冷一孝' },
+  { className: '電機一甲' },
+  { className: '社團' },
+]);
+assert.deepEqual(
+  gradeRows.map((row) => row.label),
+  ['一年級', '二年級', '三年級', '其他'],
+  '每年級一列，認不出年級的放最後'
+);
+assert.deepEqual(
+  gradeRows[0].lessons.map((lesson) => lesson.className),
+  ['冷一孝', '電機一甲'],
+  '同一年級維持原本順序'
+);
 
 const names = normal.lessons.map((l) => l.className);
 assert.deepEqual(
