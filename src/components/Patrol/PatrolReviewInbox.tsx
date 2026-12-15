@@ -60,9 +60,11 @@ function intersectRoles(lists: PatrolReviewRole[][]): PatrolReviewRole[] {
 
 /** 會辦卡片上的「科目｜任課老師」；缺哪一項就只顯示有的 */
 function reviewLessonLabel(c: Pick<PatrolReviewCase, 'subjectName' | 'teacherName'>): string {
-  if (c.subjectName && c.teacherName) return `${c.subjectName}｜任課 ${c.teacherName}`;
-  if (c.subjectName) return c.subjectName;
-  if (c.teacherName) return `任課 ${c.teacherName}`;
+  const subject = c.subjectName?.trim() || '';
+  const teacher = c.teacherName?.trim() || '';
+  if (subject && teacher) return `${subject}｜任課 ${teacher}`;
+  if (subject) return subject;
+  if (teacher) return `任課 ${teacher}`;
   return '';
 }
 

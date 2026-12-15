@@ -281,6 +281,12 @@ export interface ClassPeriodBoard {
   lessons: ClassPeriodLesson[];
 }
 
+/** 匯入時「王 / 李」會拆成多筆，並在備註寫「協同：王、李」。同一組才併成一列。 */
+function coTeachingMark(notes?: string): string | null {
+  const m = /協同：[^\s｜|]*/.exec(notes || '');
+  return m ? m[0] : null;
+}
+
 const compareLessons = (a: ClassPeriodLesson, b: ClassPeriodLesson) => {
   const byClass = a.className.localeCompare(b.className, 'zh-Hant');
   if (byClass !== 0) return byClass;
@@ -293,7 +299,7 @@ const compareLessons = (a: ClassPeriodLesson, b: ClassPeriodLesson) => {
 /**
  * 各班在指定日期、節次上什麼、誰在上。
  * 沿用巡堂的放假／停課／暫時移課、暫時同班對調與已核准代課。
- * 同班同科同場地的協同教學併成一列；分組或多科各一列。
+ * 備註同為一組「協同：…」且同班同科同場地才併成一列；分組、多科各一列。
  * 課表有班、該節沒課則列為 free。放假或該節停課不列班，只回傳原因。
  */
 export function listClassPeriodLessons(params: {
@@ -329,9 +335,11 @@ export function listClassPeriodLessons(params: {
     if (!className) continue;
     const subjectName = s.subjectName || '';
     const venueName = s.venueName || '';
-    const key = s.isSplitGroup
-      ? `split\0${s.id}`
-      : `${className}\0${subjectName}\0${venueName}`;
+    const coMark = s.isSplitGroup ? null : coTeachingMark(s.notes);
+    // 分組常與協同一樣是同班同科同場地的多筆；只有同一「協同：」標記才併老師。
+    const key = coMark
+      ? `co\0${className}\0${subjectName}\0${venueName}\0${coMark}`
+      : `one\0${s.id}`;
     let bucket = buckets.get(key);
     if (!bucket) {
       bucket = {

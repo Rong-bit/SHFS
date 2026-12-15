@@ -33,6 +33,7 @@ export const PatrolClassPeriodBoard: React.FC = () => {
 
   const teaching = board.lessons.filter((lesson) => !lesson.free);
   const free = board.lessons.filter((lesson) => lesson.free);
+  const teachingClassCount = new Set(teaching.map((lesson) => lesson.className)).size;
   const periodLabel = periodDefs.find((p) => p.period === period)?.label || `第${period}節`;
 
   return (
@@ -76,7 +77,8 @@ export const PatrolClassPeriodBoard: React.FC = () => {
         </button>
         {!board.closed && (
           <p className="w-full sm:w-auto sm:ml-auto text-sm text-slate-600 sm:text-right">
-            {periodLabel}有課 <strong className="text-slate-900">{teaching.length}</strong> 班
+            {periodLabel}有課 <strong className="text-slate-900">{teachingClassCount}</strong> 班
+            {teaching.length > teachingClassCount ? `（${teaching.length} 堂）` : ''}
             {free.length > 0 ? `，無課 ${free.length} 班` : ''}
           </p>
         )}

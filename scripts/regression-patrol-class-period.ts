@@ -213,6 +213,76 @@ assert.equal(swappedXiao!.subjectName, '英語');
 assert.deepEqual(swappedXiao!.teacherNames, ['林老師']);
 assert.equal(swappedXiao!.venueName, '英語教室');
 
+const coWang = session({
+  id: 'co-wang',
+  className: '冷一孝',
+  subjectName: '國文',
+  teacherId: 't-wang',
+  teacherName: '王小明',
+  notes: '協同：王小明、李老師',
+});
+const coLi = session({
+  id: 'co-li',
+  className: '冷一孝',
+  subjectName: '國文',
+  teacherId: 't-li',
+  teacherName: '李老師',
+  notes: '協同：王小明、李老師',
+});
+const coteach = listClassPeriodLessons({
+  sessions: [coWang, coLi],
+  requests: [
+    substitute({
+      id: 'co-sub',
+      status: 'approved',
+      originalSession: coWang,
+      applicantTeacherId: 't-wang',
+      substituteTeacherName: '陳代課',
+      leaveDateStart: ISO,
+    }),
+  ],
+  config: {},
+  isoDate: ISO,
+  period: 1,
+});
+const coRows = coteach.lessons.filter((l) => !l.free);
+assert.equal(coRows.length, 1, '同一組協同應併成一列');
+assert.deepEqual(coRows[0].teacherNames, ['陳代課', '李老師']);
+assert.deepEqual(coRows[0].originalTeacherNames, ['王小明', '李老師']);
+assert.equal(formatClassPeriodTeachers(coRows[0]), '陳代課、李老師（代 王小明、李老師）');
+
+const group1 = session({
+  id: 'g1',
+  className: '冷一孝',
+  subjectName: '實習',
+  teacherId: 't-wang',
+  teacherName: '王小明',
+  venueName: '工場',
+  notes: '分組實習第1組',
+});
+const group2 = session({
+  id: 'g2',
+  className: '冷一孝',
+  subjectName: '實習',
+  teacherId: 't-li',
+  teacherName: '李老師',
+  venueName: '工場',
+  notes: '分組實習第2組',
+});
+const groups = listClassPeriodLessons({
+  sessions: [group1, group2],
+  requests: [],
+  config: {},
+  isoDate: ISO,
+  period: 1,
+});
+const groupRows = groups.lessons.filter((l) => !l.free);
+assert.equal(groupRows.length, 2, '同科同場地的分組不應併成一列');
+assert.deepEqual(
+  groupRows.map((l) => l.teacherNames[0]).sort(),
+  ['李老師', '王小明']
+);
+
 const names = normal.lessons.map((l) => l.className);
 assert.deepEqual(
   names,
