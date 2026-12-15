@@ -58,6 +58,16 @@ function intersectRoles(lists: PatrolReviewRole[][]): PatrolReviewRole[] {
   return lists[0].filter((r) => lists.every((list) => list.includes(r)));
 }
 
+/** 會辦卡片上的「科目｜任課老師」；缺哪一項就只顯示有的 */
+function reviewLessonLabel(c: Pick<PatrolReviewCase, 'subjectName' | 'teacherName'>): string {
+  const subject = c.subjectName?.trim() || '';
+  const teacher = c.teacherName?.trim() || '';
+  if (subject && teacher) return `${subject}｜任課 ${teacher}`;
+  if (subject) return subject;
+  if (teacher) return `任課 ${teacher}`;
+  return '';
+}
+
 export const PatrolReviewInbox: React.FC<{
   mode: ViewerMode;
   /** 深層連結指定的會辦案 id */
@@ -393,6 +403,7 @@ export const PatrolReviewInbox: React.FC<{
           {filtered.map((c) => {
             const roles = caseStampRoles(c, viewer);
             const canStamp = roles.length > 0;
+            const lessonLabel = reviewLessonLabel(c);
             return (
               <div
                 key={c.id}
@@ -437,7 +448,7 @@ export const PatrolReviewInbox: React.FC<{
                     <p className="text-sm text-slate-700">
                       {c.building} {c.floor} {c.roomName}
                       {c.className ? `・${c.className}` : ''}
-                      {c.teacherName ? `・任課 ${c.teacherName}` : ''}
+                      {lessonLabel ? `・${lessonLabel}` : ''}
                     </p>
                     <p className="text-sm text-rose-800 font-semibold">{c.issueSummary}</p>
                     <p className="text-xs text-slate-500">巡堂：{c.patrollerName}</p>
