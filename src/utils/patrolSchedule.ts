@@ -8,6 +8,7 @@ import {
 } from '../types';
 import { isNonTeachingDate } from './holidays';
 import { dateToDayOfWeek, leaveRangeCoversDate } from './leaveDates';
+import { gradeYearFromClassName, type GradeYear } from './schoolDepartments';
 import { resolveOutdoorVenueKeywords } from './patrolConfig';
 import { isTemporarySwap, resolveTemporarySwapOccurrenceDates } from './temporarySwap';
 import { classifyVenueKind } from './venueKinds';
@@ -388,6 +389,54 @@ export function listClassPeriodLessons(params: {
 }
 
 const UNASSIGNED_TEACHER_NAME = '未指派教師';
+
+/**
+ * 校長當節課況不列出的占位課堂。
+ * 「三年級選修班」這類選修班不是原班，整筆不顯示（含藝術與生活、原班普通教室）。
+ * 本節無課由畫面另略過。
+ */
+export function isHiddenClassPeriodLesson(
+  lesson: Pick<ClassPeriodLesson, 'className' | 'subjectName'>
+): boolean {
+  return lesson.className.trim().includes('選修班');
+}
+
+const GRADE_ROW_LABELS: Record<GradeYear, string> = {
+  1: '一年級',
+  2: '二年級',
+  3: '三年級',
+  4: '四年級',
+  5: '五年級',
+  6: '六年級',
+};
+
+export interface ClassPeriodGradeRow<T> {
+  grade: GradeYear | null;
+  label: string;
+  lessons: T[];
+}
+
+/** 當節課況依年級各成一列；認不出年級的班放在最後的「其他」。列內維持原本順序。 */
+export function groupClassPeriodLessonsByGrade<T extends { className: string }>(
+  lessons: T[]
+): ClassPeriodGradeRow<T>[] {
+  const buckets = new Map<GradeYear | 'other', T[]>();
+  for (const lesson of lessons) {
+    const grade = gradeYearFromClassName(lesson.className);
+    const key = grade ?? 'other';
+    const list = buckets.get(key);
+    if (list) list.push(lesson);
+    else buckets.set(key, [lesson]);
+  }
+  const rows: ClassPeriodGradeRow<T>[] = [];
+  for (const grade of [1, 2, 3, 4, 5, 6] as GradeYear[]) {
+    const list = buckets.get(grade);
+    if (list?.length) rows.push({ grade, label: GRADE_ROW_LABELS[grade], lessons: list });
+  }
+  const other = buckets.get('other');
+  if (other?.length) rows.push({ grade: null, label: '其他', lessons: other });
+  return rows;
+}
 
 /** 課表占位「未指派教師」不是任課老師，顯示時略過 */
 export function assignedTeacherNames(names: string[]): string[] {

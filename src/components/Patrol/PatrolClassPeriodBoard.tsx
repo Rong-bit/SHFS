@@ -3,8 +3,11 @@ import { useApp } from '../../context/AppContext';
 import { dateToIsoLocal } from '../../utils/holidays';
 import { buildPeriodDefinitions } from '../../utils/periodConfig';
 import {
+  type ClassPeriodLesson,
   currentPeriod,
   formatClassPeriodTeachers,
+  groupClassPeriodLessonsByGrade,
+  isHiddenClassPeriodLesson,
   listClassPeriodLessons,
 } from '../../utils/patrolSchedule';
 
@@ -31,7 +34,10 @@ export const PatrolClassPeriodBoard: React.FC = () => {
     [sessions, requests, systemConfig, date, period]
   );
 
-  const teaching = board.lessons.filter((lesson) => !lesson.free);
+  const teaching = board.lessons.filter(
+    (lesson) => !lesson.free && !isHiddenClassPeriodLesson(lesson)
+  );
+  const gradeRows = groupClassPeriodLessonsByGrade<ClassPeriodLesson>(teaching);
   const teachingClassCount = new Set(teaching.map((lesson) => lesson.className)).size;
   const periodLabel = periodDefs.find((p) => p.period === period)?.label || `第${period}節`;
 
@@ -102,29 +108,41 @@ export const PatrolClassPeriodBoard: React.FC = () => {
               這一節沒有班級上課。
             </p>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-              {teaching.map((lesson, index) => {
-                const teachers = formatClassPeriodTeachers(lesson);
-                return (
-                  <article
-                    key={`${lesson.className}-${lesson.subjectName}-${lesson.venueName}-${index}`}
-                    className="bg-white border border-slate-200 rounded-2xl px-3.5 py-3 min-w-0"
-                  >
-                    <h3 className="text-base font-extrabold text-slate-900 break-words">
-                      {lesson.className}
-                    </h3>
-                    <p className="text-sm font-bold text-slate-800 mt-1 break-words">
-                      {lesson.subjectName || '（未填科目）'}
-                    </p>
-                    {teachers && (
-                      <p className="text-sm text-slate-700 mt-0.5 break-words">任課：{teachers}</p>
-                    )}
-                    {lesson.venueName && (
-                      <p className="text-xs text-slate-500 mt-1 break-words">{lesson.venueName}</p>
-                    )}
-                  </article>
-                );
-              })}
+            <div className="space-y-2">
+              {gradeRows.map((row) => (
+                <section
+                  key={row.label}
+                  className="flex items-stretch bg-white border border-slate-200 rounded-2xl overflow-hidden min-w-0"
+                >
+                  <h3 className="shrink-0 w-16 sm:w-20 flex items-center justify-center bg-slate-800 text-white text-xs sm:text-sm font-extrabold px-1.5 text-center leading-tight">
+                    {row.label}
+                  </h3>
+                  <div className="flex gap-2 overflow-x-auto p-2 min-w-0">
+                    {row.lessons.map((lesson, index) => {
+                      const teachers = formatClassPeriodTeachers(lesson);
+                      return (
+                        <article
+                          key={`${lesson.className}-${lesson.subjectName}-${lesson.venueName}-${index}`}
+                          className="shrink-0 w-44 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2"
+                        >
+                          <h4 className="text-sm font-extrabold text-slate-900 break-words">
+                            {lesson.className}
+                          </h4>
+                          <p className="text-sm font-bold text-slate-800 mt-0.5 break-words">
+                            {lesson.subjectName || '（未填科目）'}
+                          </p>
+                          {teachers && (
+                            <p className="text-xs text-slate-700 mt-0.5 break-words">任課：{teachers}</p>
+                          )}
+                          {lesson.venueName && (
+                            <p className="text-[11px] text-slate-500 mt-1 break-words">{lesson.venueName}</p>
+                          )}
+                        </article>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))}
             </div>
           )}
         </>
