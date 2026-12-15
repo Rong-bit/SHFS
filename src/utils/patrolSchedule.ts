@@ -328,6 +328,7 @@ export function listClassPeriodLessons(params: {
       venueName: string;
       teacherNames: string[];
       originalTeacherNames: string[];
+      pairKeys: Set<string>;
     }
   >();
 
@@ -349,17 +350,18 @@ export function listClassPeriodLessons(params: {
         venueName,
         teacherNames: [],
         originalTeacherNames: [],
+        pairKeys: new Set<string>(),
       };
       buckets.set(key, bucket);
     }
     const original = (s.teacherName || '').trim();
     const teaching = approvedCoverTeacherName(s, isoDate, requests) || original;
-    if (original && !bucket.originalTeacherNames.includes(original)) {
-      bucket.originalTeacherNames.push(original);
-    }
-    if (teaching && !bucket.teacherNames.includes(teaching)) {
-      bucket.teacherNames.push(teaching);
-    }
+    // 同一組協同要對得上「誰代了誰」，不能各自去重把兩串名字錯開。
+    const pairKey = `${original}\0${teaching}`;
+    if (bucket.pairKeys.has(pairKey)) continue;
+    bucket.pairKeys.add(pairKey);
+    bucket.originalTeacherNames.push(original);
+    bucket.teacherNames.push(teaching);
   }
 
   const taught = new Set(Array.from(buckets.values(), (b) => b.className));
@@ -416,12 +418,31 @@ export interface ClassPeriodGradeRow<T> {
   lessons: T[];
 }
 
-/** 當節課況依年級各成一列；認不出年級的班放在最後的「其他」。列內維持原本順序。 */
+/** 班序：甲乙丙丁、忠孝仁愛。字典序會把「乙」排到「甲」前面。 */
+const CLASS_SECTION_ORDER = '甲乙丙丁戊己庚辛壬癸忠孝仁愛信義和平';
+
+function compareClassNamesForRow(a: string, b: string): number {
+  const left = a.replace(/\s+/g, '');
+  const right = b.replace(/\s+/g, '');
+  const leftTail = CLASS_SECTION_ORDER.indexOf(left.slice(-1));
+  const rightTail = CLASS_SECTION_ORDER.indexOf(right.slice(-1));
+  const leftStem = leftTail === -1 ? left : left.slice(0, -1);
+  const rightStem = rightTail === -1 ? right : right.slice(0, -1);
+  const byStem = leftStem.localeCompare(rightStem, 'zh-Hant');
+  if (byStem !== 0) return byStem;
+  const leftRank = leftTail === -1 ? CLASS_SECTION_ORDER.length : leftTail;
+  const rightRank = rightTail === -1 ? CLASS_SECTION_ORDER.length : rightTail;
+  if (leftRank !== rightRank) return leftRank - rightRank;
+  return left.localeCompare(right, 'zh-Hant');
+}
+
+/** 當節課況依年級各成一列；認不出年級的班放在最後的「其他」。列內依班序，不依字典序。 */
 export function groupClassPeriodLessonsByGrade<T extends { className: string }>(
   lessons: T[]
 ): ClassPeriodGradeRow<T>[] {
+  const ordered = [...lessons].sort((a, b) => compareClassNamesForRow(a.className, b.className));
   const buckets = new Map<GradeYear | 'other', T[]>();
-  for (const lesson of lessons) {
+  for (const lesson of ordered) {
     const grade = gradeYearFromClassName(lesson.className);
     const key = grade ?? 'other';
     const list = buckets.get(key);
@@ -443,13 +464,26 @@ export function assignedTeacherNames(names: string[]): string[] {
   return names.map((name) => name.trim()).filter((name) => name && name !== UNASSIGNED_TEACHER_NAME);
 }
 
-/** 代課寫成「代課老師（代 原任課老師）」；沒有代課就只顯示任課老師。未指派教師不顯示。 */
+/**
+ * 代課只標在被代的那位老師：「陳代課（代 王小明）、李老師」。
+ * 未指派教師不顯示。兩串名字依同一堂課的順序對應。
+ */
 export function formatClassPeriodTeachers(
   lesson: Pick<ClassPeriodLesson, 'teacherNames' | 'originalTeacherNames'>
 ): string {
-  const teaching = assignedTeacherNames(lesson.teacherNames).join('、');
-  const original = assignedTeacherNames(lesson.originalTeacherNames).join('、');
-  if (!teaching) return '';
-  if (original && teaching !== original) return `${teaching}（代 ${original}）`;
-  return teaching;
+  const teachings = lesson.teacherNames;
+  const originals = lesson.originalTeacherNames;
+  const count = Math.max(teachings.length, originals.length);
+  const parts: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const teaching = (teachings[i] || '').trim();
+    const original = (originals[i] || '').trim();
+    if (!teaching || teaching === UNASSIGNED_TEACHER_NAME) continue;
+    if (original && original !== UNASSIGNED_TEACHER_NAME && original !== teaching) {
+      parts.push(`${teaching}（代 ${original}）`);
+    } else {
+      parts.push(teaching);
+    }
+  }
+  return parts.join('、');
 }

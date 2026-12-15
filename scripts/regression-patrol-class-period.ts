@@ -251,7 +251,7 @@ const coRows = coteach.lessons.filter((l) => !l.free);
 assert.equal(coRows.length, 1, '同一組協同應併成一列');
 assert.deepEqual(coRows[0].teacherNames, ['陳代課', '李老師']);
 assert.deepEqual(coRows[0].originalTeacherNames, ['王小明', '李老師']);
-assert.equal(formatClassPeriodTeachers(coRows[0]), '陳代課、李老師（代 王小明、李老師）');
+assert.equal(formatClassPeriodTeachers(coRows[0]), '陳代課（代 王小明）、李老師');
 
 const group1 = session({
   id: 'g1',
@@ -381,7 +381,37 @@ assert.deepEqual(
 assert.deepEqual(
   gradeRows[0].lessons.map((lesson) => lesson.className),
   ['冷一孝', '電機一甲'],
-  '同一年級維持原本順序'
+  '不同班名的字幹仍依名稱排序'
+);
+
+const sectionRows = groupClassPeriodLessonsByGrade([
+  { className: '資訊二乙' },
+  { className: '資訊二丁' },
+  { className: '資訊二甲' },
+  { className: '資訊二丙' },
+  { className: '冷一孝' },
+  { className: '冷一仁' },
+  { className: '冷一忠' },
+]);
+assert.deepEqual(
+  sectionRows.find((row) => row.label === '二年級')!.lessons.map((lesson) => lesson.className),
+  ['資訊二甲', '資訊二乙', '資訊二丙', '資訊二丁'],
+  '同一年級的甲乙丙丁不要照字典序'
+);
+assert.deepEqual(
+  sectionRows.find((row) => row.label === '一年級')!.lessons.map((lesson) => lesson.className),
+  ['冷一忠', '冷一孝', '冷一仁'],
+  '忠孝仁要照班序，不要照字典序'
+);
+const sameClass = groupClassPeriodLessonsByGrade([
+  { className: '資訊二甲', subjectName: '數學' },
+  { className: '資訊二乙', subjectName: '國文' },
+  { className: '資訊二甲', subjectName: '英語' },
+]);
+assert.deepEqual(
+  sameClass[0].lessons.map((lesson) => `${lesson.className} ${lesson.subjectName}`),
+  ['資訊二甲 數學', '資訊二甲 英語', '資訊二乙 國文'],
+  '同班多科排在一起，科序維持原樣'
 );
 
 const names = normal.lessons.map((l) => l.className);
