@@ -146,6 +146,31 @@ function applyTemporarySwap(
 const sameSlot = (a: Pick<CourseSession, 'dayOfWeek' | 'period'>, b: Pick<CourseSession, 'dayOfWeek' | 'period'>) =>
   a.dayOfWeek === b.dayOfWeek && a.period === b.period;
 
+/**
+ * 已核准請假派代在該日的代課老師。
+ * 須有請假起日，且申請人、課堂 id（或同班同節）相符；沒有則 undefined。
+ */
+function approvedCoverTeacherName(
+  s: CourseSession,
+  isoDate: string,
+  requests: SubstituteRequest[]
+): string | undefined {
+  const cover = requests.find(
+    (r) =>
+      r.status === 'approved' &&
+      r.requestType === 'substitute' &&
+      r.originalSession &&
+      r.applicantTeacherId === s.teacherId &&
+      (r.originalSession.id === s.id ||
+        (sameSlot(r.originalSession, s) &&
+          (!r.originalSession.className || r.originalSession.className === s.className))) &&
+      Boolean(r.leaveDateStart) &&
+      leaveRangeCoversDate(r.leaveDateStart, r.leaveDateEnd, isoDate)
+  );
+  const name = cover?.substituteTeacherName?.trim();
+  return name || undefined;
+}
+
 /** 合併同班同節多位老師（協同教學），並套用已核准請假派代 */
 function summarizeSessions(
   list: CourseSession[],
@@ -159,19 +184,7 @@ function summarizeSessions(
   const teacherNames: string[] = [];
   for (const s of list) {
     originalTeacherNames.push(s.teacherName);
-    const cover = requests.find(
-      (r) =>
-        r.status === 'approved' &&
-        r.requestType === 'substitute' &&
-        r.originalSession &&
-        r.applicantTeacherId === s.teacherId &&
-        (r.originalSession.id === s.id ||
-          (sameSlot(r.originalSession, s) &&
-            (!r.originalSession.className || r.originalSession.className === s.className))) &&
-        Boolean(r.leaveDateStart) &&
-        leaveRangeCoversDate(r.leaveDateStart, r.leaveDateEnd, isoDate)
-    );
-    teacherNames.push(cover?.substituteTeacherName ? cover.substituteTeacherName : s.teacherName);
+    teacherNames.push(approvedCoverTeacherName(s, isoDate, requests) || s.teacherName);
   }
   return {
     className: first.className,
@@ -241,4 +254,138 @@ export function scheduleClassNames(sessions: CourseSession[]): string[] {
   return Array.from(new Set(sessions.map((s) => s.className.trim()).filter(Boolean))).sort((a, b) =>
     a.localeCompare(b, 'zh-Hant')
   );
+}
+
+export type ClassPeriodScheduleConfig = Pick<
+  SystemConfig,
+  'nonTeachingDays' | 'temporaryScheduleMoves' | 'partialNonTeachingDays'
+>;
+
+/** 某班在指定日期、節次的一堂課；同班分組或多科各一列 */
+export interface ClassPeriodLesson {
+  className: string;
+  /** 課表有此班，但該節沒有課 */
+  free: boolean;
+  subjectName: string;
+  /** 實際上課老師（已核准代課時為代課老師） */
+  teacherNames: string[];
+  /** 原任課老師；沒有代課時與 teacherNames 相同 */
+  originalTeacherNames: string[];
+  venueName: string;
+}
+
+export interface ClassPeriodBoard {
+  /** 放假、該節停課或週末：不列各班 */
+  closed: boolean;
+  reason?: string;
+  lessons: ClassPeriodLesson[];
+}
+
+const compareLessons = (a: ClassPeriodLesson, b: ClassPeriodLesson) => {
+  const byClass = a.className.localeCompare(b.className, 'zh-Hant');
+  if (byClass !== 0) return byClass;
+  if (a.free !== b.free) return a.free ? 1 : -1;
+  const bySubject = a.subjectName.localeCompare(b.subjectName, 'zh-Hant');
+  if (bySubject !== 0) return bySubject;
+  return a.venueName.localeCompare(b.venueName, 'zh-Hant');
+};
+
+/**
+ * 各班在指定日期、節次上什麼、誰在上。
+ * 沿用巡堂的放假／停課／暫時移課、暫時同班對調與已核准代課。
+ * 同班同科同場地的協同教學併成一列；分組或多科各一列。
+ * 課表有班、該節沒課則列為 free。放假或該節停課不列班，只回傳原因。
+ */
+export function listClassPeriodLessons(params: {
+  sessions: CourseSession[];
+  requests: SubstituteRequest[];
+  config: ClassPeriodScheduleConfig;
+  isoDate: string;
+  period: number;
+}): ClassPeriodBoard {
+  const { sessions, requests, config, isoDate, period } = params;
+  const { dayOfWeek, reason } = effectiveScheduleDay(isoDate, period, config);
+  if (!dayOfWeek) {
+    return { closed: true, reason, lessons: [] };
+  }
+
+  const slot = sessions
+    .filter((s) => s.dayOfWeek === dayOfWeek && s.period === period)
+    .map((s) => applyTemporarySwap(s, isoDate, requests));
+
+  const buckets = new Map<
+    string,
+    {
+      className: string;
+      subjectName: string;
+      venueName: string;
+      teacherNames: string[];
+      originalTeacherNames: string[];
+    }
+  >();
+
+  for (const s of slot) {
+    const className = (s.className || '').trim();
+    if (!className) continue;
+    const subjectName = s.subjectName || '';
+    const venueName = s.venueName || '';
+    const key = s.isSplitGroup
+      ? `split\0${s.id}`
+      : `${className}\0${subjectName}\0${venueName}`;
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = {
+        className,
+        subjectName,
+        venueName,
+        teacherNames: [],
+        originalTeacherNames: [],
+      };
+      buckets.set(key, bucket);
+    }
+    const original = (s.teacherName || '').trim();
+    const teaching = approvedCoverTeacherName(s, isoDate, requests) || original;
+    if (original && !bucket.originalTeacherNames.includes(original)) {
+      bucket.originalTeacherNames.push(original);
+    }
+    if (teaching && !bucket.teacherNames.includes(teaching)) {
+      bucket.teacherNames.push(teaching);
+    }
+  }
+
+  const taught = new Set(Array.from(buckets.values(), (b) => b.className));
+  const lessons: ClassPeriodLesson[] = Array.from(buckets.values(), (b) => ({
+    className: b.className,
+    free: false,
+    subjectName: b.subjectName,
+    teacherNames: b.teacherNames,
+    originalTeacherNames: b.originalTeacherNames,
+    venueName: b.venueName,
+  }));
+
+  for (const className of scheduleClassNames(sessions)) {
+    if (taught.has(className)) continue;
+    lessons.push({
+      className,
+      free: true,
+      subjectName: '',
+      teacherNames: [],
+      originalTeacherNames: [],
+      venueName: '',
+    });
+  }
+
+  lessons.sort(compareLessons);
+  return { closed: false, reason, lessons };
+}
+
+/** 代課寫成「代課老師（代 原任課老師）」；沒有代課就只顯示任課老師 */
+export function formatClassPeriodTeachers(
+  lesson: Pick<ClassPeriodLesson, 'teacherNames' | 'originalTeacherNames'>
+): string {
+  const teaching = lesson.teacherNames.filter(Boolean).join('、');
+  const original = lesson.originalTeacherNames.filter(Boolean).join('、');
+  if (!teaching) return '';
+  if (original && teaching !== original) return `${teaching}（代 ${original}）`;
+  return teaching;
 }
