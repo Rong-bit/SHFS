@@ -7,6 +7,7 @@ import {
   PatrolSignOffAction,
 } from '../../types';
 import { dateToIsoLocal } from '../../utils/holidays';
+import { assignedTeacherNames } from '../../utils/patrolSchedule';
 import { patrolKindLabel } from '../../utils/patrolExcel';
 import {
   applySignOff,
@@ -61,7 +62,9 @@ function intersectRoles(lists: PatrolReviewRole[][]): PatrolReviewRole[] {
 /** 會辦卡片上的「科目｜任課老師」；缺哪一項就只顯示有的 */
 function reviewLessonLabel(c: Pick<PatrolReviewCase, 'subjectName' | 'teacherName'>): string {
   const subject = c.subjectName?.trim() || '';
-  const teacher = c.teacherName?.trim() || '';
+  const teacher = assignedTeacherNames(
+    (c.teacherName || '').split('、').map((name) => name.trim())
+  ).join('、');
   if (subject && teacher) return `${subject}｜任課 ${teacher}`;
   if (subject) return subject;
   if (teacher) return `任課 ${teacher}`;

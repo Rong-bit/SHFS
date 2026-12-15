@@ -283,6 +283,47 @@ assert.deepEqual(
   ['李老師', '王小明']
 );
 
+const unassigned = session({
+  id: 'none',
+  className: '冷一孝',
+  subjectName: '國文',
+  teacherId: '未指派教師',
+  teacherName: '未指派教師',
+  notes: '協同：王小明、未指派教師',
+});
+const withReal = session({
+  id: 'real',
+  className: '冷一孝',
+  subjectName: '國文',
+  teacherId: 't-wang',
+  teacherName: '王小明',
+  notes: '協同：王小明、未指派教師',
+});
+const blankBoard = listClassPeriodLessons({
+  sessions: [unassigned, withReal],
+  requests: [],
+  config: {},
+  isoDate: ISO,
+  period: 1,
+});
+const blankLesson = blankBoard.lessons.find((l) => l.className === '冷一孝' && !l.free);
+assert.ok(blankLesson);
+assert.equal(formatClassPeriodTeachers(blankLesson!), '王小明', '未指派教師不應出現在任課');
+assert.equal(
+  formatClassPeriodTeachers({
+    teacherNames: ['未指派教師'],
+    originalTeacherNames: ['未指派教師'],
+  }),
+  ''
+);
+assert.equal(
+  formatClassPeriodTeachers({
+    teacherNames: ['陳代課'],
+    originalTeacherNames: ['未指派教師'],
+  }),
+  '陳代課'
+);
+
 const names = normal.lessons.map((l) => l.className);
 assert.deepEqual(
   names,

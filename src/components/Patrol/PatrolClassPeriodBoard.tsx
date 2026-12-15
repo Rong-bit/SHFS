@@ -32,7 +32,6 @@ export const PatrolClassPeriodBoard: React.FC = () => {
   );
 
   const teaching = board.lessons.filter((lesson) => !lesson.free);
-  const free = board.lessons.filter((lesson) => lesson.free);
   const teachingClassCount = new Set(teaching.map((lesson) => lesson.className)).size;
   const periodLabel = periodDefs.find((p) => p.period === period)?.label || `第${period}節`;
 
@@ -79,7 +78,6 @@ export const PatrolClassPeriodBoard: React.FC = () => {
           <p className="w-full sm:w-auto sm:ml-auto text-sm text-slate-600 sm:text-right">
             {periodLabel}有課 <strong className="text-slate-900">{teachingClassCount}</strong> 班
             {teaching.length > teachingClassCount ? `（${teaching.length} 堂）` : ''}
-            {free.length > 0 ? `，無課 ${free.length} 班` : ''}
           </p>
         )}
       </div>
@@ -118,9 +116,9 @@ export const PatrolClassPeriodBoard: React.FC = () => {
                     <p className="text-sm font-bold text-slate-800 mt-1 break-words">
                       {lesson.subjectName || '（未填科目）'}
                     </p>
-                    <p className="text-sm text-slate-700 mt-0.5 break-words">
-                      任課：{teachers || '（未填老師）'}
-                    </p>
+                    {teachers && (
+                      <p className="text-sm text-slate-700 mt-0.5 break-words">任課：{teachers}</p>
+                    )}
                     {lesson.venueName && (
                       <p className="text-xs text-slate-500 mt-1 break-words">{lesson.venueName}</p>
                     )}
@@ -128,24 +126,6 @@ export const PatrolClassPeriodBoard: React.FC = () => {
                 );
               })}
             </div>
-          )}
-          {free.length > 0 && (
-            <section className="space-y-2">
-              <h3 className="text-xs font-bold text-slate-500">本節無課</h3>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-                {free.map((lesson) => (
-                  <article
-                    key={lesson.className}
-                    className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 min-w-0"
-                  >
-                    <h3 className="text-sm font-extrabold text-slate-700 break-words">
-                      {lesson.className}
-                    </h3>
-                    <p className="text-xs text-slate-500 mt-0.5">本節無課</p>
-                  </article>
-                ))}
-              </div>
-            </section>
           )}
         </>
       )}

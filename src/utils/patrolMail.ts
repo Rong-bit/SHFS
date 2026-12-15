@@ -11,6 +11,7 @@ import {
   resolvePatrolNotifyRoles,
 } from './patrolReview';
 import { patrolKindLabel } from './patrolExcel';
+import { assignedTeacherNames } from './patrolSchedule';
 
 export type PatrolNotifyResult = {
   ok: boolean;
@@ -165,6 +166,7 @@ export function buildPatrolNotifyEmail(params: {
         c.kind === 'exam' ? true : c.recipients.some((r) => r.role === 'subject_teacher'),
     } satisfies PatrolNotifyRoles);
   const audience = patrolNotifyAudienceLine(c.kind, audienceRoles);
+  const teacherLabel = assignedTeacherNames((c.teacherName || '').split('、')).join('、');
   const recipientLines = sortedRecipientLines(c);
   const recipientBlock =
     recipientLines.length > 0
@@ -179,7 +181,7 @@ export function buildPatrolNotifyEmail(params: {
     `地點：${c.building} ${c.floor} ${c.roomName}`,
     `班級：${c.className || '—'}`,
     c.subjectName ? `科目：${c.subjectName}` : '',
-    c.teacherName ? `任課：${c.teacherName}` : '',
+    teacherLabel ? `任課：${teacherLabel}` : '',
     `巡堂：${c.patrollerName}`,
     `異常：${c.issueSummary}`,
     '',
@@ -208,7 +210,7 @@ export function buildPatrolNotifyEmail(params: {
       <p style="margin:0 0 8px"><strong>地點</strong> ${escapeHtml(c.building)} ${escapeHtml(c.floor)} ${escapeHtml(c.roomName)}</p>
       <p style="margin:0 0 8px"><strong>班級</strong> ${escapeHtml(c.className || '—')}</p>
       ${c.subjectName ? `<p style="margin:0 0 8px"><strong>科目</strong> ${escapeHtml(c.subjectName)}</p>` : ''}
-      ${c.teacherName ? `<p style="margin:0 0 8px"><strong>任課</strong> ${escapeHtml(c.teacherName)}</p>` : ''}
+      ${teacherLabel ? `<p style="margin:0 0 8px"><strong>任課</strong> ${escapeHtml(teacherLabel)}</p>` : ''}
       <p style="margin:0 0 8px"><strong>巡堂</strong> ${escapeHtml(c.patrollerName)}</p>
       <p style="margin:0 0 16px;padding:10px 12px;background:#fff1f2;border-radius:8px"><strong>異常</strong> ${escapeHtml(c.issueSummary)}</p>
       <p>請登入系統於「巡堂會辦」以電子戳章勾選<strong>已會畢</strong>或<strong>已閱畢</strong>。</p>
