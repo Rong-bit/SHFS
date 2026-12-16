@@ -401,7 +401,10 @@ export const STUDENT_ROSTER_TEMPLATE_HEADERS = [
   '戶籍電話',
 ] as const;
 
-/** 虛構範例，匯入前請刪除或改成真實學生。 */
+/**
+ * 虛構範例，只寫在「填寫說明」供對照。
+ * 不可放進「學生名冊」資料列：合併名冊不會刪除舊人，直接匯入會留下假資料。
+ */
 export const STUDENT_ROSTER_TEMPLATE_EXAMPLE = [
   '二年十一班',
   '1',
@@ -415,28 +418,28 @@ export const STUDENT_ROSTER_TEMPLATE_EXAMPLE = [
   '07-8012345',
 ] as const;
 
-const ROSTER_TEMPLATE_TEXT_COLUMNS = [1, 2, 6, 9];
-
 export function buildStudentRosterTemplateBook(): XLSX.WorkBook {
-  const rows = [[...STUDENT_ROSTER_TEMPLATE_HEADERS], [...STUDENT_ROSTER_TEMPLATE_EXAMPLE]];
+  // 只放表頭與一列空白，方便在 Excel 直接往下填；不要放可匯入的範例列。
+  const rows = [
+    [...STUDENT_ROSTER_TEMPLATE_HEADERS],
+    STUDENT_ROSTER_TEMPLATE_HEADERS.map(() => ''),
+  ];
   const sheet = XLSX.utils.aoa_to_sheet(rows);
-  ROSTER_TEMPLATE_TEXT_COLUMNS.forEach((column) => {
-    const address = XLSX.utils.encode_cell({ r: 1, c: column });
-    const cell = sheet[address];
-    if (!cell) return;
-    cell.t = 's';
-    cell.v = STUDENT_ROSTER_TEMPLATE_EXAMPLE[column];
-  });
   sheet['!cols'] = [14, 8, 16, 12, 8, 16, 16, 12, 28, 14].map((wch) => ({ wch }));
+  const exampleLine = STUDENT_ROSTER_TEMPLATE_HEADERS.map(
+    (header, index) => `${header}=${STUDENT_ROSTER_TEMPLATE_EXAMPLE[index]}`
+  ).join('；');
   const notes = XLSX.utils.aoa_to_sheet([
     ['學生名冊匯入說明'],
+    ['請只在「學生名冊」工作表填寫。此說明頁不會被匯入。'],
     ['必填：班級、座號、姓名。'],
     ['身份證、性別、出生年月日、學生行動電話、家長姓名、通訊地址、戶籍電話會在匯出通報時補上，請盡量填。'],
     ['學號、血型不用填，系統不讀取。'],
     ['出生年月日可寫 2010年8月5日 或 2010/8/5。'],
     ['通訊地址請寫完整，例如高雄市小港區平和路1號。'],
     ['學生行動電話請保留開頭的 0。'],
-    ['「學生名冊」工作表的第一筆是範例，匯入前請刪除或改成真實學生。'],
+    ['對照範例（請抄欄位意思到「學生名冊」，不要整列貼回去後直接匯入）：'],
+    [exampleLine],
   ]);
   notes['!cols'] = [{ wch: 88 }];
   const book = XLSX.utils.book_new();
@@ -447,4 +450,28 @@ export function buildStudentRosterTemplateBook(): XLSX.WorkBook {
 
 export function downloadStudentRosterTemplate(): void {
   XLSX.writeFile(buildStudentRosterTemplateBook(), '學生名冊匯入範本.xlsx');
+}
+
+/** 多工作表時取學生最多者；同人數時優先「學生名冊」。 */
+export function pickBestRosterParse(
+  sheets: Array<{ name: string; matrix: unknown[][] }>
+): RosterParseResult | null {
+  let best: RosterParseResult | null = null;
+  let bestName = '';
+  let bestCount = -1;
+  for (const { name, matrix } of sheets) {
+    const rows = matrixToRosterRecords(matrix);
+    if (!rows) continue;
+    const parsed = parseStudentRosterRows(rows);
+    const count = parsed.students.length;
+    const betterCount = count > bestCount;
+    const sameCountPreferRoster =
+      count === bestCount && name === '學生名冊' && bestName !== '學生名冊';
+    if (!best || betterCount || sameCountPreferRoster) {
+      best = parsed;
+      bestName = name;
+      bestCount = count;
+    }
+  }
+  return best;
 }

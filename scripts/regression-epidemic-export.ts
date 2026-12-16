@@ -13,12 +13,15 @@ import {
 } from '../src/utils/epidemicExport';
 import * as XLSX from 'xlsx';
 import {
+  STUDENT_ROSTER_TEMPLATE_EXAMPLE,
+  STUDENT_ROSTER_TEMPLATE_HEADERS,
   buildStudentRosterTemplateBook,
   formatEpidemicDate,
   formatEpidemicGender,
   matrixToRosterRecords,
   mergeRoster,
   parseStudentRosterRows,
+  pickBestRosterParse,
   splitTaiwanAddress,
 } from '../src/utils/epidemicRoster';
 import {
@@ -264,34 +267,65 @@ const templateBook = buildStudentRosterTemplateBook();
 assert.deepEqual(templateBook.SheetNames, ['學生名冊', '填寫說明']);
 const templateBuf = XLSX.write(templateBook, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
 const reread = XLSX.read(templateBuf, { type: 'buffer', cellDates: true });
-const templateMatrix = XLSX.utils.sheet_to_json<unknown[]>(reread.Sheets['學生名冊'], {
-  header: 1,
-  defval: '',
-  raw: false,
-});
-const templateRows = matrixToRosterRecords(templateMatrix);
-assert.ok(templateRows);
-const fromTemplate = parseStudentRosterRows(templateRows || []);
-assert.equal(fromTemplate.errors.length, 0, fromTemplate.errors.join('；'));
-assert.equal(fromTemplate.students.length, 1);
-assert.equal(fromTemplate.students[0].name, '王小明');
-assert.equal(fromTemplate.students[0].className, '二年十一班');
-assert.equal(fromTemplate.students[0].seatNo, '1');
-assert.equal(fromTemplate.students[0].idNumber, 'A123456789');
-assert.equal(fromTemplate.students[0].gender, '男');
-assert.equal(fromTemplate.students[0].birthDate, '2010/8/5');
-assert.equal(fromTemplate.students[0].contactMobile, '0912000000');
-assert.equal(fromTemplate.students[0].contactName, '王大明');
-assert.equal(fromTemplate.students[0].contactHomePhone, '07-8012345');
-assert.equal(fromTemplate.students[0].addressCity, '高雄市');
-assert.equal(fromTemplate.students[0].addressDistrict, '小港區');
-assert.equal(fromTemplate.students[0].addressDetail, '平和路1號');
-assert.equal(matrixToRosterRecords(
-  XLSX.utils.sheet_to_json<unknown[]>(reread.Sheets['填寫說明'], {
+const templateSheets = reread.SheetNames.map((name) => ({
+  name,
+  matrix: XLSX.utils.sheet_to_json<unknown[]>(reread.Sheets[name], {
     header: 1,
     defval: '',
     raw: false,
-  })
-), null);
+  }),
+}));
+const fromTemplateFile = pickBestRosterParse(templateSheets);
+assert.ok(fromTemplateFile);
+assert.equal(fromTemplateFile.students.length, 0);
+assert.ok(fromTemplateFile.errors.length > 0);
+assert.equal(
+  matrixToRosterRecords(
+    XLSX.utils.sheet_to_json<unknown[]>(reread.Sheets['填寫說明'], {
+      header: 1,
+      defval: '',
+      raw: false,
+    })
+  ),
+  null
+);
+
+const exampleRecord: Record<string, unknown> = {};
+STUDENT_ROSTER_TEMPLATE_HEADERS.forEach((header, index) => {
+  exampleRecord[header] = STUDENT_ROSTER_TEMPLATE_EXAMPLE[index];
+});
+const fromExample = parseStudentRosterRows([exampleRecord]);
+assert.equal(fromExample.errors.length, 0, fromExample.errors.join('；'));
+assert.equal(fromExample.students.length, 1);
+assert.equal(fromExample.students[0].name, '王小明');
+assert.equal(fromExample.students[0].className, '二年十一班');
+assert.equal(fromExample.students[0].seatNo, '1');
+assert.equal(fromExample.students[0].idNumber, 'A123456789');
+assert.equal(fromExample.students[0].gender, '男');
+assert.equal(fromExample.students[0].birthDate, '2010/8/5');
+assert.equal(fromExample.students[0].contactMobile, '0912000000');
+assert.equal(fromExample.students[0].contactName, '王大明');
+assert.equal(fromExample.students[0].contactHomePhone, '07-8012345');
+assert.equal(fromExample.students[0].addressCity, '高雄市');
+assert.equal(fromExample.students[0].addressDistrict, '小港區');
+assert.equal(fromExample.students[0].addressDetail, '平和路1號');
+
+const preferred = pickBestRosterParse([
+  {
+    name: '其他',
+    matrix: [
+      ['班級', '座號', '姓名'],
+      ['一年一班', '1', '甲'],
+    ],
+  },
+  {
+    name: '學生名冊',
+    matrix: [
+      ['班級', '座號', '姓名'],
+      ['一年一班', '1', '乙'],
+    ],
+  },
+]);
+assert.equal(preferred?.students[0]?.name, '乙');
 
 console.log('regression-epidemic-export: ok');
