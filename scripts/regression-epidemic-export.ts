@@ -11,7 +11,9 @@ import {
   epidemicExportFileName,
   excelPhoneFormula,
 } from '../src/utils/epidemicExport';
+import * as XLSX from 'xlsx';
 import {
+  buildStudentRosterTemplateBook,
   formatEpidemicDate,
   formatEpidemicGender,
   matrixToRosterRecords,
@@ -257,5 +259,39 @@ const rematched = mergeRemoteSubmissions(
 );
 assert.equal(rematched.length, 1);
 assert.equal(rematched[0].studentId, 'local-new');
+
+const templateBook = buildStudentRosterTemplateBook();
+assert.deepEqual(templateBook.SheetNames, ['學生名冊', '填寫說明']);
+const templateBuf = XLSX.write(templateBook, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+const reread = XLSX.read(templateBuf, { type: 'buffer', cellDates: true });
+const templateMatrix = XLSX.utils.sheet_to_json<unknown[]>(reread.Sheets['學生名冊'], {
+  header: 1,
+  defval: '',
+  raw: false,
+});
+const templateRows = matrixToRosterRecords(templateMatrix);
+assert.ok(templateRows);
+const fromTemplate = parseStudentRosterRows(templateRows || []);
+assert.equal(fromTemplate.errors.length, 0, fromTemplate.errors.join('；'));
+assert.equal(fromTemplate.students.length, 1);
+assert.equal(fromTemplate.students[0].name, '王小明');
+assert.equal(fromTemplate.students[0].className, '二年十一班');
+assert.equal(fromTemplate.students[0].seatNo, '1');
+assert.equal(fromTemplate.students[0].idNumber, 'A123456789');
+assert.equal(fromTemplate.students[0].gender, '男');
+assert.equal(fromTemplate.students[0].birthDate, '2010/8/5');
+assert.equal(fromTemplate.students[0].contactMobile, '0912000000');
+assert.equal(fromTemplate.students[0].contactName, '王大明');
+assert.equal(fromTemplate.students[0].contactHomePhone, '07-8012345');
+assert.equal(fromTemplate.students[0].addressCity, '高雄市');
+assert.equal(fromTemplate.students[0].addressDistrict, '小港區');
+assert.equal(fromTemplate.students[0].addressDetail, '平和路1號');
+assert.equal(matrixToRosterRecords(
+  XLSX.utils.sheet_to_json<unknown[]>(reread.Sheets['填寫說明'], {
+    header: 1,
+    defval: '',
+    raw: false,
+  })
+), null);
 
 console.log('regression-epidemic-export: ok');

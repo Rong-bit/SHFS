@@ -17,7 +17,12 @@ import {
   sortedClassNames,
   teacherCountForClass,
 } from '../../utils/epidemicStore';
-import { formatEpidemicDate, formatEpidemicGender, mergeRoster } from '../../utils/epidemicRoster';
+import {
+  downloadStudentRosterTemplate,
+  formatEpidemicDate,
+  formatEpidemicGender,
+  mergeRoster,
+} from '../../utils/epidemicRoster';
 import { buildEpidemicCsv, epidemicExportFileName } from '../../utils/epidemicExport';
 import {
   buildEpidemicFormUrl,
@@ -365,13 +370,22 @@ export const EpidemicWorkbench: React.FC = () => {
         <section className="bg-white border border-slate-200 rounded-2xl p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-slate-600">目前 {state.students.length} 人</p>
-            <button
-              type="button"
-              onClick={() => setImportOpen(true)}
-              className="px-3 py-2 rounded-xl bg-amber-500 text-slate-950 text-sm font-bold"
-            >
-              匯入 CSV / Excel
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={downloadStudentRosterTemplate}
+                className="px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold text-slate-800"
+              >
+                下載範本
+              </button>
+              <button
+                type="button"
+                onClick={() => setImportOpen(true)}
+                className="px-3 py-2 rounded-xl bg-amber-500 text-slate-950 text-sm font-bold"
+              >
+                匯入 CSV / Excel
+              </button>
+            </div>
           </div>
           {classes.length > 0 && (
             <div className="overflow-x-auto">

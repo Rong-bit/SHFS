@@ -1,3 +1,4 @@
+import * as XLSX from 'xlsx';
 import {
   EpidemicIdType,
   EpidemicStudent,
@@ -384,4 +385,66 @@ export function mergeRoster(
     updated += 1;
   }
   return { students: next, added, updated };
+}
+
+/** 與學校名冊相同的表頭。學號、血型不列入，匯入時不會讀取。 */
+export const STUDENT_ROSTER_TEMPLATE_HEADERS = [
+  '班級',
+  '座號',
+  '身份證',
+  '姓名',
+  '性別',
+  '出生年月日',
+  '學生行動電話',
+  '家長姓名',
+  '通訊地址',
+  '戶籍電話',
+] as const;
+
+/** 虛構範例，匯入前請刪除或改成真實學生。 */
+export const STUDENT_ROSTER_TEMPLATE_EXAMPLE = [
+  '二年十一班',
+  '1',
+  'A123456789',
+  '王小明',
+  '男',
+  '2010年8月5日',
+  '0912000000',
+  '王大明',
+  '高雄市小港區平和路1號',
+  '07-8012345',
+] as const;
+
+const ROSTER_TEMPLATE_TEXT_COLUMNS = [1, 2, 6, 9];
+
+export function buildStudentRosterTemplateBook(): XLSX.WorkBook {
+  const rows = [[...STUDENT_ROSTER_TEMPLATE_HEADERS], [...STUDENT_ROSTER_TEMPLATE_EXAMPLE]];
+  const sheet = XLSX.utils.aoa_to_sheet(rows);
+  ROSTER_TEMPLATE_TEXT_COLUMNS.forEach((column) => {
+    const address = XLSX.utils.encode_cell({ r: 1, c: column });
+    const cell = sheet[address];
+    if (!cell) return;
+    cell.t = 's';
+    cell.v = STUDENT_ROSTER_TEMPLATE_EXAMPLE[column];
+  });
+  sheet['!cols'] = [14, 8, 16, 12, 8, 16, 16, 12, 28, 14].map((wch) => ({ wch }));
+  const notes = XLSX.utils.aoa_to_sheet([
+    ['學生名冊匯入說明'],
+    ['必填：班級、座號、姓名。'],
+    ['身份證、性別、出生年月日、學生行動電話、家長姓名、通訊地址、戶籍電話會在匯出通報時補上，請盡量填。'],
+    ['學號、血型不用填，系統不讀取。'],
+    ['出生年月日可寫 2010年8月5日 或 2010/8/5。'],
+    ['通訊地址請寫完整，例如高雄市小港區平和路1號。'],
+    ['學生行動電話請保留開頭的 0。'],
+    ['「學生名冊」工作表的第一筆是範例，匯入前請刪除或改成真實學生。'],
+  ]);
+  notes['!cols'] = [{ wch: 88 }];
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, sheet, '學生名冊');
+  XLSX.utils.book_append_sheet(book, notes, '填寫說明');
+  return book;
+}
+
+export function downloadStudentRosterTemplate(): void {
+  XLSX.writeFile(buildStudentRosterTemplateBook(), '學生名冊匯入範本.xlsx');
 }
